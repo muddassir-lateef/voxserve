@@ -10,7 +10,12 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["httpx>=0.28", "numpy>=2", "pydantic>=2.10", "pyyaml>=6"]
+dependencies = [
+    "httpx>=0.28",
+    "numpy>=2",
+    "opentelemetry-exporter-otlp-proto-http>=1.30",
+    "opentelemetry-sdk>=1.30",
+    "pydantic>=2.10", "pyyaml>=6"]
 
 # One virtualenv per runtime. qwen-tts pins transformers==4.57.3 while native
 # Qwen3-ASR needs >=5.13, so those two extras cannot be installed together.

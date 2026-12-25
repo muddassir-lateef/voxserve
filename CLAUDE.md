@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 in progress. Backends, VAD, session, Serve app and file client work end to end on a CPU pod. The Docker image has not been built yet. Next: OpenTelemetry traces, CSV and HUD, then the load harness.
+**Status:** Phase 1 in progress. Backends, VAD, session, Serve app, file client and tracing work end to end in Docker on the laptop. Next: the HUD, then the load harness.
 
 ## Commands
 
@@ -71,11 +71,12 @@ The same model served by different runtimes, chosen by config with no code chang
 - `backends/`: the registry, one module per backend.
 - `session.py`: one call's conversation logic. It does not import Ray, so it is tested with fakes.
 - `app.py`: Ray Serve deployments and the WebSocket ingress. The only module that imports Ray.
+- `telemetry.py`: spans, the CSV exporter, and `Served`, which carries who did the work.
 - `vad.py`, `sentences.py`, `demo.py` (German scenario and tool), `client.py`.
 
 ### Barge-in
 
-If the caller resumes before hearing any reply, the turn is not a barge-in: its audio is joined to what follows (`turn.resumed`). Only audio that was sent goes into the history. `cancel_ms` in the events covers the ingress only; the time until a replica is idle still has to be traced.
+If the caller resumes before hearing any reply, the turn is not a barge-in: its audio is joined to what follows (`turn.resumed`). Only audio that was sent goes into the history. `cancel_ms` in the events covers the ingress only. The real figure is when the cancelled replica span (`tts.infer`, `llm.infer`) ends, relative to the start of `barge_in`.
 
 An interruption cancels in-flight LLM generation and TTS synthesis. Cancellation latency is measured.
 
@@ -85,6 +86,7 @@ OpenTelemetry, one trace per turn. Spans: `turn` (parent), `vad.speech_end`, `as
 
 Attributes on every span: `backend`, `model_id`, `replica_id`, `batch_size`, `concurrency`.
 
+- Replicas add `asr.infer`, `llm.infer` and `tts.infer`, which end when the model is idle. `vad.speech_end` spans the silence before detection.
 - Headline metric: `vad.speech_end` to `playback.start`.
 - Report p50, p95 and p99 per stage. Never means.
 - Export to Jaeger and to a flat CSV. A live HUD shows per-stage timings.

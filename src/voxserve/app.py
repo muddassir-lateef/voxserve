@@ -30,25 +30,37 @@ from voxserve.backends.types import (
 from voxserve.config import AppConfig, DeploymentConfig, ModelConfig, VadConfig, load_config
 from voxserve.demo import PARCEL_STATUS
 from voxserve.session import CallSession
+from voxserve.telemetry import Carrier, ReplicaMeter, Served, ServedBy, TurnTrace, configure
 from voxserve.vad import SileroVad, VadState
 
 log = logging.getLogger(__name__)
 web = FastAPI()
 
 
+def _replica_id() -> str:
+    return str(serve.get_replica_context().replica_id.unique_id)
+
+
+def _meter(leg: Leg, cfg: ModelConfig, csv_dir: str | None) -> ReplicaMeter:
+    return ReplicaMeter(configure(leg.value, csv_dir), cfg.backend, cfg.model_id, _replica_id())
+
+
 @serve.deployment
 class VadDeployment:
     def __init__(self, cfg: VadConfig) -> None:
         self._vad = SileroVad(cfg)
+        self._by = ServedBy("onnx", cfg.model_id, _replica_id())
 
-    async def detect(self, audio: Pcm, state: VadState) -> tuple[list[float], VadState]:
-        # Well under a millisecond per window, so a thread would cost more.
-        return self._vad.speech_probabilities(audio, state)
+    async def detect(self, audio: Pcm, state: VadState) -> Served[tuple[list[float], VadState]]:
+        # Well under a millisecond per window, so a thread would cost more. It
+        # also means requests never overlap: concurrency here is always 1.
+        return Served(self._vad.speech_probabilities(audio, state), self._by)
 
 
 @serve.deployment
 class ASRDeployment:
-    def __init__(self, cfg: ModelConfig) -> None:
+    def __init__(self, cfg: ModelConfig, csv_dir: str | None) -> None:
+        self._meter = _meter(Leg.ASR, cfg, csv_dir)
         self._backend = default_registry().create(Leg.ASR, cfg)
         self._backend.start()
         self._batching = cfg.batch is not None
@@ -56,44 +68,49 @@ class ASRDeployment:
             self._batched.set_max_batch_size(cfg.batch.max_batch_size)
             self._batched.set_batch_wait_timeout_s(cfg.batch.batch_wait_timeout_s)
 
-    async def transcribe(self, req: AsrRequest) -> AsrChunk:
-        if self._batching:
-            result: AsrChunk = await self._batched(req)
-            return result
-        async with aclosing(self._backend.infer(req)) as chunks:
-            async for chunk in chunks:
-                if chunk.is_final:
-                    final: AsrChunk = chunk
-                    return final
-        raise RuntimeError("ASR produced no final transcript")
+    async def transcribe(self, req: AsrRequest, trace: Carrier) -> Served[AsrChunk]:
+        with self._meter.work("asr.infer", trace) as span:
+            if self._batching:
+                chunk, size = await self._batched(req)
+                span.set_attribute("batch_size", size)
+                return Served(chunk, self._meter.by(size))
+            async with aclosing(self._backend.infer(req)) as chunks:
+                async for chunk in chunks:
+                    if chunk.is_final:
+                        return Served(chunk, self._meter.by())
+            raise RuntimeError("ASR produced no final transcript")
 
     @serve.batch
-    async def _batched(self, reqs: Sequence[AsrRequest]) -> list[AsrChunk]:
-        return await self._backend.infer_batch(reqs)
+    async def _batched(self, reqs: Sequence[AsrRequest]) -> list[tuple[AsrChunk, int]]:
+        return [(chunk, len(reqs)) for chunk in await self._backend.infer_batch(reqs)]
 
 
 @serve.deployment
 class LLMDeployment:
-    def __init__(self, cfg: ModelConfig) -> None:
+    def __init__(self, cfg: ModelConfig, csv_dir: str | None) -> None:
+        self._meter = _meter(Leg.LLM, cfg, csv_dir)
         self._backend = default_registry().create(Leg.LLM, cfg)
         self._backend.start()
 
-    async def generate(self, req: LlmRequest) -> AsyncGenerator[LlmChunk]:
-        async with aclosing(self._backend.infer(req)) as chunks:
-            async for chunk in chunks:
-                yield chunk
+    async def generate(self, req: LlmRequest, trace: Carrier) -> AsyncGenerator[Served[LlmChunk]]:
+        with self._meter.work("llm.infer", trace):
+            async with aclosing(self._backend.infer(req)) as chunks:
+                async for chunk in chunks:
+                    yield Served(chunk, self._meter.by())
 
 
 @serve.deployment
 class TTSDeployment:
-    def __init__(self, cfg: ModelConfig) -> None:
+    def __init__(self, cfg: ModelConfig, csv_dir: str | None) -> None:
+        self._meter = _meter(Leg.TTS, cfg, csv_dir)
         self._backend = default_registry().create(Leg.TTS, cfg)
         self._backend.start()
 
-    async def synthesise(self, req: TtsRequest) -> AsyncGenerator[TtsChunk]:
-        async with aclosing(self._backend.infer(req)) as chunks:
-            async for chunk in chunks:
-                yield chunk
+    async def synthesise(self, req: TtsRequest, trace: Carrier) -> AsyncGenerator[Served[TtsChunk]]:
+        with self._meter.work("tts.infer", trace):
+            async with aclosing(self._backend.infer(req)) as chunks:
+                async for chunk in chunks:
+                    yield Served(chunk, self._meter.by())
 
 
 class RayModels:
@@ -103,17 +120,19 @@ class RayModels:
         self._vad, self._asr = vad, asr
         self._llm, self._tts = llm.options(stream=True), tts.options(stream=True)
 
-    async def detect_speech(self, audio: Pcm, state: VadState) -> tuple[list[float], VadState]:
+    async def detect_speech(
+        self, audio: Pcm, state: VadState
+    ) -> Served[tuple[list[float], VadState]]:
         return await self._unary(self._vad.detect.remote(audio, state))  # type: ignore[no-any-return]
 
-    async def transcribe(self, req: AsrRequest) -> AsrChunk:
-        return await self._unary(self._asr.transcribe.remote(req))  # type: ignore[no-any-return]
+    async def transcribe(self, req: AsrRequest, trace: Carrier) -> Served[AsrChunk]:
+        return await self._unary(self._asr.transcribe.remote(req, trace))  # type: ignore[no-any-return]
 
-    def generate(self, req: LlmRequest) -> AsyncGenerator[LlmChunk]:
-        return self._stream(self._llm.generate.remote(req))
+    def generate(self, req: LlmRequest, trace: Carrier) -> AsyncGenerator[Served[LlmChunk]]:
+        return self._stream(self._llm.generate.remote(req, trace))
 
-    def synthesise(self, req: TtsRequest) -> AsyncGenerator[TtsChunk]:
-        return self._stream(self._tts.synthesise.remote(req))
+    def synthesise(self, req: TtsRequest, trace: Carrier) -> AsyncGenerator[Served[TtsChunk]]:
+        return self._stream(self._tts.synthesise.remote(req, trace))
 
     @staticmethod
     async def _unary(response: Any) -> Any:
@@ -155,6 +174,14 @@ class Ingress:
     def __init__(self, cfg: AppConfig, vad: Any, asr: Any, llm: Any, tts: Any) -> None:
         self._cfg = cfg
         self._models = RayModels(vad, asr, llm, tts)
+        self._tracer = configure("ingress", cfg.telemetry.csv_dir)
+        self._replica_id = _replica_id()
+        self._calls = 0
+
+    def _new_trace(self, turn: int, silence_ms: float) -> TurnTrace:
+        # Not a model, so no backend or model ID. Concurrency is open calls.
+        local = ServedBy("ingress", "", self._replica_id, concurrency=self._calls)
+        return TurnTrace(self._tracer, local, turn, silence_ms)
 
     @web.get("/healthz")
     async def healthz(self, response: Response) -> dict[str, str]:
@@ -183,7 +210,9 @@ class Ingress:
             PARCEL_STATUS,
             self._cfg.session,
             self._cfg.vad,
+            self._new_trace,
         )
+        self._calls += 1
         try:
             while True:
                 data = await socket.receive_bytes()
@@ -192,6 +221,7 @@ class Ingress:
         except WebSocketDisconnect:
             pass
         finally:
+            self._calls -= 1
             await session.close()
 
 
@@ -222,12 +252,13 @@ def build(cfg: AppConfig) -> Any:
     for leg, part in ((Leg.ASR, cfg.asr), (Leg.LLM, cfg.llm), (Leg.TTS, cfg.tts)):
         registry.create(leg, part.model)
     light = {"num_cpus": 0.5}
+    csv_dir = cfg.telemetry.csv_dir
     return _deployment(Ingress, ray_actor_options=light, max_ongoing_requests=200).bind(
         cfg,
         _deployment(VadDeployment, ray_actor_options=light, max_ongoing_requests=200).bind(cfg.vad),
-        _deployment(ASRDeployment, **_options(cfg.asr)).bind(cfg.asr.model),
-        _deployment(LLMDeployment, **_options(cfg.llm)).bind(cfg.llm.model),
-        _deployment(TTSDeployment, **_options(cfg.tts)).bind(cfg.tts.model),
+        _deployment(ASRDeployment, **_options(cfg.asr)).bind(cfg.asr.model, csv_dir),
+        _deployment(LLMDeployment, **_options(cfg.llm)).bind(cfg.llm.model, csv_dir),
+        _deployment(TTSDeployment, **_options(cfg.tts)).bind(cfg.tts.model, csv_dir),
     )
 
 

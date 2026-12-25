@@ -13,9 +13,11 @@ services:
     environment:
       HF_HOME: /cache/hf
       RAY_USAGE_STATS_ENABLED: "0"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     volumes:
       - hf-cache:/cache/hf
       - ./configs:/app/configs:ro
+      - ./runs:/app/runs
     ports:
       - "127.0.0.1:8000:8000" # Serve HTTP
       - "127.0.0.1:8265:8265" # Ray dashboard
@@ -34,7 +36,7 @@ services:
     image: jaegertracing/jaeger:2.23.0
     ports:
       - "127.0.0.1:16686:16686" # UI
-      - "127.0.0.1:4317:4317" # OTLP gRPC
+      - "127.0.0.1:4318:4318" # OTLP over HTTP
 
 volumes:
   hf-cache:

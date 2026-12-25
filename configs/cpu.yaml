@@ -4,6 +4,9 @@ session:
   voice: Vivian
   stream_speech: true
 
+telemetry:
+  csv_dir: runs/traces # also sent to OTEL_EXPORTER_OTLP_ENDPOINT, if set
+
 vad:
   model_id: onnx-community/silero-vad
   filename: onnx/model.onnx

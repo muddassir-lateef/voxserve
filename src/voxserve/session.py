@@ -8,7 +8,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import aclosing
 from typing import Any, Protocol
 
@@ -27,6 +27,7 @@ from voxserve.backends.types import (
 from voxserve.config import SessionConfig, VadConfig
 from voxserve.demo import Scenario
 from voxserve.sentences import SentenceSplitter
+from voxserve.telemetry import Carrier, Served, ServedBy, TurnTrace
 from voxserve.vad import SAMPLE_RATE, WINDOW, Endpointer, VadEvent, VadState
 
 log = logging.getLogger(__name__)
@@ -35,12 +36,17 @@ VAD_BLOCK = 3 * WINDOW
 """Audio sent per VAD call (96 ms): fewer calls, for a little detection delay."""
 MAX_TOOL_ROUNDS = 3
 
+type _Sentences = asyncio.Queue[tuple[str, int] | None]
+"""Sentences to speak with the time each was ready, then `None`."""
+
 
 class Models(Protocol):
-    async def detect_speech(self, audio: Pcm, state: VadState) -> tuple[list[float], VadState]: ...
-    async def transcribe(self, req: AsrRequest) -> AsrChunk: ...
-    def generate(self, req: LlmRequest) -> AsyncGenerator[LlmChunk]: ...
-    def synthesise(self, req: TtsRequest) -> AsyncGenerator[TtsChunk]: ...
+    async def detect_speech(
+        self, audio: Pcm, state: VadState
+    ) -> Served[tuple[list[float], VadState]]: ...
+    async def transcribe(self, req: AsrRequest, trace: Carrier) -> Served[AsrChunk]: ...
+    def generate(self, req: LlmRequest, trace: Carrier) -> AsyncGenerator[Served[LlmChunk]]: ...
+    def synthesise(self, req: TtsRequest, trace: Carrier) -> AsyncGenerator[Served[TtsChunk]]: ...
 
 
 class Caller(Protocol):
@@ -58,11 +64,15 @@ class CallSession:
         scenario: Scenario,
         session: SessionConfig,
         vad: VadConfig,
+        new_trace: Callable[[int, float], TurnTrace],
     ) -> None:
+        """`new_trace` takes the turn number and the silence that ended the speech."""
         self._models = models
         self._caller = caller
         self._scenario = scenario
         self._cfg = session
+        self._new_trace = new_trace
+        self._silence_ms = float(vad.min_silence_ms)
         self._endpointer = Endpointer(vad)
         self._vad_state = VadState()
         self._pending: Pcm = np.zeros(0, dtype=np.float32)
@@ -76,7 +86,8 @@ class CallSession:
         # the caller only paused for breath, the next turn includes it.
         self._unanswered: Pcm = np.zeros(0, dtype=np.float32)
         self._history_before = 0
-        self._turn_began = 0.0
+        self._trace: TurnTrace | None = None
+        self._vad_by: ServedBy | None = None
 
     @property
     def history(self) -> tuple[Mapping[str, Any], ...]:
@@ -95,10 +106,12 @@ class CallSession:
             await asyncio.wait([self._turn])
 
     async def close(self) -> None:
-        await self._stop_turn()
+        await self._stop_turn("hung_up")
 
     async def _listen(self, block: Pcm) -> None:
-        scores, self._vad_state = await self._models.detect_speech(block, self._vad_state)
+        served = await self._models.detect_speech(block, self._vad_state)
+        self._vad_by = served.by
+        scores, self._vad_state = served.value
         for window, score in zip(block.reshape(-1, WINDOW), scores, strict=True):
             self._heard = np.concatenate([self._heard, window])
             event = self._endpointer.push(score)
@@ -114,55 +127,72 @@ class CallSession:
         # Always tell the client to drop queued audio: a reply can be fully sent
         # and still be playing.
         await self._caller.send_event({"type": "clear"})
-        began = time.perf_counter()
-        if await self._stop_turn():
-            name = "turn.resumed" if len(self._unanswered) else "barge_in"
-            await self._event(name, cancel_ms=1000 * (time.perf_counter() - began))
+        began = time.time_ns()
+        name = "turn.resumed" if len(self._unanswered) else "barge_in"
+        if await self._stop_turn(name):
+            await self._event(name, cancel_ms=(time.time_ns() - began) / 1e6)
 
     async def _on_speech_end(self, utterance: Pcm) -> None:
-        await self._stop_turn()
+        await self._stop_turn("turn.resumed")
         if len(self._unanswered):
             del self._history[self._history_before :]
             utterance = np.concatenate([self._unanswered, utterance])
         self._unanswered = utterance
         self._history_before = len(self._history)
         self._turn_id += 1
-        self._turn_began = time.perf_counter()
+        self._trace = trace = self._new_trace(self._turn_id, self._silence_ms)
+        assert self._vad_by
+        trace.speech_end(self._vad_by)
         await self._event("vad.speech_end", speech_s=len(utterance) / SAMPLE_RATE)
-        self._turn = asyncio.create_task(self._take_turn(utterance))
+        self._turn = asyncio.create_task(self._take_turn(utterance, trace))
 
-    async def _stop_turn(self) -> bool:
-        """Cancel the running reply. Returns once its model calls are cancelled."""
+    async def _stop_turn(self, reason: str) -> bool:
+        """Cancel the running reply. Returns once its model calls are cancelled.
+
+        The replicas may still be finishing a step. Their own spans show when
+        they became idle.
+        """
         turn, self._turn = self._turn, None
         if turn is None or turn.done():
             return False
+        began = time.time_ns()
         turn.cancel()
         await asyncio.wait([turn])
+        if self._trace:
+            self._trace.stage(reason, since_ns=began)
+            self._trace.finish(reason)
         return True
 
-    async def _take_turn(self, utterance: Pcm) -> None:
+    async def _take_turn(self, utterance: Pcm, trace: TurnTrace) -> None:
         try:
             request = AsrRequest(utterance, SAMPLE_RATE, self._cfg.language)
-            heard = (await self._models.transcribe(request)).text.strip()
+            served = await self._models.transcribe(request, trace.carrier)
+            heard = served.value.text.strip()
+            trace.stage("asr.final", served.by)
+            # Partials need streaming ASR, which no CPU backend has. Say so
+            # rather than inventing a number.
+            trace.set("first_partial_supported", False)
             await self._event("asr.final", text=heard)
             if heard:
                 self._history.append({"role": "user", "content": heard})
-                await self._reply()
+                await self._reply(trace)
+            trace.finish("complete")
             self._unanswered = self._unanswered[:0]
             await self._event("turn.complete")
         except Exception as exc:
             log.exception("turn %d failed", self._turn_id)
+            trace.finish("error")
             self._unanswered = self._unanswered[:0]
             await self._event("error", message=f"{type(exc).__name__}: {exc}")
 
-    async def _reply(self) -> None:
+    async def _reply(self, trace: TurnTrace) -> None:
         """Generate and speak at the same time, one sentence behind."""
-        sentences: asyncio.Queue[str | None] = asyncio.Queue()
+        sentences: _Sentences = asyncio.Queue()
         spoken: list[str] = []
         try:
             async with asyncio.TaskGroup() as tasks:
-                tasks.create_task(self._speak(sentences, spoken))
-                tasks.create_task(self._think(sentences))
+                tasks.create_task(self._speak(sentences, spoken, trace))
+                tasks.create_task(self._think(sentences, trace))
         except* Exception as group:
             raise group.exceptions[0] from None
         finally:
@@ -171,7 +201,8 @@ class CallSession:
             if spoken:
                 self._history.append({"role": "assistant", "content": " ".join(spoken)})
 
-    async def _think(self, sentences: asyncio.Queue[str | None]) -> None:
+    async def _think(self, sentences: _Sentences, trace: TurnTrace) -> None:
+        began, by = time.time_ns(), None
         splitter = SentenceSplitter()
         system = {"role": "system", "content": self._scenario.system_prompt}
         messages = [system, *self._history]
@@ -181,23 +212,26 @@ class CallSession:
             tools = self._scenario.schemas if round_number < MAX_TOOL_ROUNDS else ()
             request = LlmRequest(tuple(messages), tools)
             text, calls = "", list[ToolCall]()
-            async with aclosing(self._models.generate(request)) as chunks:
-                async for chunk in chunks:
+            async with aclosing(self._models.generate(request, trace.carrier)) as chunks:
+                async for served in chunks:
+                    chunk, by = served.value, served.by
                     if first:
                         first = False
+                        trace.stage("llm.first_token", by, since_ns=began)
                         await self._event("llm.first_token")
                     if chunk.tool_call:
                         calls.append(chunk.tool_call)
                     text += chunk.text
                     for sentence in splitter.push(chunk.text):
-                        sentences.put_nowait(sentence)
+                        sentences.put_nowait((sentence, time.time_ns()))
             for sentence in splitter.flush():
-                sentences.put_nowait(sentence)
+                sentences.put_nowait((sentence, time.time_ns()))
             if not calls:
                 break
             messages.append(_assistant_message(text, calls))
             for call in calls:
                 messages.append(await self._run_tool(call))
+        trace.stage("llm.complete", by, since_ns=began)
         await self._event("llm.complete")
         sentences.put_nowait(None)
 
@@ -210,32 +244,40 @@ class CallSession:
         await self._event("tool", name=call.name, arguments=dict(call.arguments), result=result)
         return {"role": "tool", "tool_call_id": call.id, "content": result}
 
-    async def _speak(self, sentences: asyncio.Queue[str | None], spoken: list[str]) -> None:
+    async def _speak(self, sentences: _Sentences, spoken: list[str], trace: TurnTrace) -> None:
         started = False
-        while (sentence := await sentences.get()) is not None:
+        began, by = 0, None
+        while (item := await sentences.get()) is not None:
+            sentence, queued_ns = item
+            began = began or queued_ns
             await self._event("reply", text=sentence)
             request = TtsRequest(
                 sentence, self._cfg.language, self._cfg.voice, stream=self._cfg.stream_speech
             )
             counted = False
-            async with aclosing(self._models.synthesise(request)) as chunks:
-                async for chunk in chunks:
+            async with aclosing(self._models.synthesise(request, trace.carrier)) as chunks:
+                async for served in chunks:
+                    chunk, by = served.value, served.by
                     if not len(chunk.audio):
                         continue
                     if not started:
+                        trace.stage("tts.first_audio", by, since_ns=began)
                         await self._event("tts.first_audio")
                     self._unanswered = self._unanswered[:0]
                     await self._caller.send_audio(chunk)
                     if not started:
                         started = True
+                        trace.stage("playback.start")
                         await self._event("playback.start")
                     if not counted:
                         counted = True
                         spoken.append(sentence)
+        if began:
+            trace.stage("tts.complete", by, since_ns=began)
         await self._event("tts.complete")
 
     async def _event(self, name: str, /, **details: Any) -> None:
-        elapsed = 1000 * (time.perf_counter() - self._turn_began) if self._turn_id else 0.0
+        elapsed = (time.time_ns() - self._trace.detected_ns) / 1e6 if self._trace else 0.0
         await self._caller.send_event(
             {"type": "event", "name": name, "turn": self._turn_id, "ms": round(elapsed, 1)}
             | {"details": details}

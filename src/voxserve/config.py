@@ -99,9 +99,15 @@ class SessionConfig(_Strict):
     stream_speech: bool
 
 
+class TelemetryConfig(_Strict):
+    csv_dir: str | None = None
+    """Where each process writes its spans. Off when unset."""
+
+
 class AppConfig(_Strict):
     session: SessionConfig
     vad: VadConfig
+    telemetry: TelemetryConfig = TelemetryConfig()
     asr: DeploymentConfig
     llm: DeploymentConfig
     tts: DeploymentConfig
