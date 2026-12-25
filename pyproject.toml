@@ -16,6 +16,7 @@ dependencies = ["httpx>=0.28", "numpy>=2", "pydantic>=2.10", "pyyaml>=6"]
 # Qwen3-ASR needs >=5.13, so those two extras cannot be installed together.
 [project.optional-dependencies]
 serve = ["ray[serve]==2.61.0"]
+client = ["websockets>=14"]
 onnx = ["huggingface-hub>=0.36", "onnxruntime>=1.24", "tokenizers>=0.22,<1"]
 asr-transformers = ["accelerate>=1.12", "torch>=2.9", "transformers>=5.13"]
 tts-transformers = ["qwen-tts==0.1.1", "torch>=2.9", "torchaudio>=2.9"]
@@ -49,13 +50,17 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
+files = ["src", "tests", "bench"]
 
 # Runtimes live in their own environments and ship few or no types.
 [[tool.mypy.overrides]]
-module = ["huggingface_hub.*", "onnxruntime.*", "qwen_tts.*", "tokenizers.*", "torch.*", "transformers.*"]
+module = ["fastapi.*", "huggingface_hub.*", "onnxruntime.*", "qwen_tts.*", "ray.*", "tokenizers.*", "torch.*", "transformers.*", "websockets.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = "voxserve.app"
+disallow_untyped_decorators = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

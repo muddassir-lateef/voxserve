@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'win32' and extra != 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers'",
@@ -230,7 +230,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -321,7 +321,7 @@ name = "colorful"
 version = "0.5.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/82/31/109ef4bedeb32b4202e02ddb133162457adc4eb890a9ed9c05c9dd126ed0/colorful-0.5.8.tar.gz", hash = "sha256:bb16502b198be2f1c42ba3c52c703d5f651d826076817185f0294c1a549a7445", size = 209361, upload-time = "2025-10-29T11:53:21.663Z" }
 wheels = [
@@ -333,7 +333,7 @@ name = "cryptography"
 version = "51.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz", hash = "sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483", size = 909613, upload-time = "2026-12-04T04:10:42.507Z" }
 wheels = [
@@ -727,11 +727,11 @@ name = "httpx2"
 version = "2.18.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "(sys_platform != 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
-    { name = "httpcore2", marker = "(sys_platform != 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
-    { name = "httpx2-jsfetch", marker = "(sys_platform == 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
+    { name = "anyio", marker = "(sys_platform != 'emscripten' and extra == 'extra-8-voxserve-asr-transformers') or (sys_platform != 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
+    { name = "httpcore2", marker = "(sys_platform != 'emscripten' and extra == 'extra-8-voxserve-asr-transformers') or (sys_platform != 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
+    { name = "httpx2-jsfetch", marker = "(sys_platform == 'emscripten' and extra == 'extra-8-voxserve-asr-transformers') or (sys_platform == 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "idna", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
-    { name = "truststore", marker = "(sys_platform != 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
+    { name = "truststore", marker = "(sys_platform != 'emscripten' and extra == 'extra-8-voxserve-asr-transformers') or (sys_platform != 'emscripten' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "typing-extensions", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/87/14/df83a1a4c537d28c33ad5aaa023e3bfb8d30ba362b11786c13e3424dcf82/httpx2-2.18.2.tar.gz", hash = "sha256:2efbda213d2f2d3dc92516b7269b18f038fde2abdaaec9a57f14fa169fee22db", size = 107336, upload-time = "2026-12-23T19:01:53.317Z" }
@@ -786,7 +786,7 @@ dependencies = [
     { name = "click", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
     { name = "filelock", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
     { name = "fsspec", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
-    { name = "hf-xet", marker = "(platform_machine == 'AMD64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'ARM64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'aarch64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'amd64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'arm64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'x86_64' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
+    { name = "hf-xet", marker = "(platform_machine == 'AMD64' and extra == 'extra-8-voxserve-asr-transformers') or (platform_machine == 'AMD64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'ARM64' and extra == 'extra-8-voxserve-asr-transformers') or (platform_machine == 'ARM64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'aarch64' and extra == 'extra-8-voxserve-asr-transformers') or (platform_machine == 'aarch64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'amd64' and extra == 'extra-8-voxserve-asr-transformers') or (platform_machine == 'amd64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'arm64' and extra == 'extra-8-voxserve-asr-transformers') or (platform_machine == 'arm64' and extra != 'extra-8-voxserve-tts-transformers') or (platform_machine == 'x86_64' and extra == 'extra-8-voxserve-asr-transformers') or (platform_machine == 'x86_64' and extra != 'extra-8-voxserve-tts-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "httpx2", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
     { name = "packaging", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
     { name = "pyyaml", marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
@@ -1117,7 +1117,7 @@ version = "2.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ast-serialize" },
-    { name = "librt", marker = "platform_python_implementation != 'PyPy'" },
+    { name = "librt", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "mypy-extensions" },
     { name = "pathspec" },
     { name = "typing-extensions" },
@@ -1601,7 +1601,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -1741,7 +1741,7 @@ serve = [
     { name = "prometheus-client" },
     { name = "py-spy" },
     { name = "pydantic" },
-    { name = "ray-haproxy", marker = "sys_platform == 'linux'" },
+    { name = "ray-haproxy", marker = "sys_platform == 'linux' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "requests" },
     { name = "smart-open" },
     { name = "starlette" },
@@ -2128,7 +2128,7 @@ resolution-markers = [
     "extra != 'extra-8-voxserve-asr-transformers' and extra != 'extra-8-voxserve-tts-transformers'",
 ]
 dependencies = [
-    { name = "huggingface-hub", version = "2.8.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "huggingface-hub", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e0/7c/2cabb2174e772636683008f2c5621949b645da7d303c596589e84516a184/tokenizers-0.23.3.tar.gz", hash = "sha256:cded33237c77caeef62944d32aa9a7ef42bdce2b3497e18d137e072a8c4be438", size = 385286, upload-time = "2026-10-09T10:16:55.759Z" }
 wheels = [
@@ -2243,7 +2243,7 @@ name = "tqdm"
 version = "4.70.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
 wheels = [
@@ -2393,7 +2393,7 @@ standard = [
     { name = "httptools" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
-    { name = "uvloop", marker = "platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'" },
+    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32') or (platform_python_implementation == 'PyPy' and extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers') or (sys_platform == 'cygwin' and extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers') or (sys_platform == 'win32' and extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "watchfiles" },
     { name = "websockets" },
 ]
@@ -2446,6 +2446,9 @@ asr-transformers = [
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-8-voxserve-asr-transformers') or (extra == 'extra-8-voxserve-asr-transformers' and extra == 'extra-8-voxserve-tts-transformers')" },
     { name = "transformers", version = "5.27.1", source = { registry = "https://pypi.org/simple" } },
 ]
+client = [
+    { name = "websockets" },
+]
 onnx = [
     { name = "huggingface-hub", version = "0.36.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-8-voxserve-tts-transformers'" },
     { name = "huggingface-hub", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-8-voxserve-asr-transformers' or extra != 'extra-8-voxserve-tts-transformers'" },
@@ -2488,8 +2491,9 @@ requires-dist = [
     { name = "torch", marker = "extra == 'tts-transformers'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchaudio", marker = "extra == 'tts-transformers'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cpu" },
     { name = "transformers", marker = "extra == 'asr-transformers'", specifier = ">=5.13" },
+    { name = "websockets", marker = "extra == 'client'", specifier = ">=14" },
 ]
-provides-extras = ["serve", "onnx", "asr-transformers", "tts-transformers"]
+provides-extras = ["serve", "client", "onnx", "asr-transformers", "tts-transformers"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -55,6 +55,10 @@ class ScalingConfig(_Strict):
     num_cpus: float = Field(default=1, ge=0)
     num_gpus: float = Field(default=0, ge=0)
     """Scheduling only. Ray does not enforce GPU memory."""
+    max_ongoing_requests: int = Field(default=8, ge=1)
+    """Per replica. Must reach the batch size, or batches never fill."""
+    target_ongoing_requests: float = Field(default=2, gt=0)
+    """Load per replica that autoscaling aims for."""
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -69,13 +73,45 @@ class DeploymentConfig(_Strict):
     python: str | None = None
     """Interpreter for the replicas, because runtimes have conflicting pins."""
 
+    @model_validator(mode="after")
+    def _batches_can_fill(self) -> Self:
+        batch = self.model.batch
+        if batch and self.scaling.max_ongoing_requests < batch.max_batch_size:
+            raise ValueError("max_ongoing_requests is below max_batch_size")
+        return self
 
-class AppConfig(_Strict):
+
+class VadConfig(_Strict):
+    model_id: str
+    filename: str
+    revision: CommitSha
+    threshold: float = Field(default=0.5, gt=0.15, lt=1)
+    min_speech_ms: int = Field(default=160, gt=0)
+    """Speech needed before it counts. Also how long a barge-in takes to notice."""
+    min_silence_ms: int = Field(default=500, gt=0)
+    """Silence that ends a turn. This wait comes before `vad.speech_end`."""
+    speech_pad_ms: int = Field(default=200, ge=0)
+
+
+class SessionConfig(_Strict):
     language: str
     voice: str
+    stream_speech: bool
+
+
+class AppConfig(_Strict):
+    session: SessionConfig
+    vad: VadConfig
     asr: DeploymentConfig
     llm: DeploymentConfig
     tts: DeploymentConfig
+
+    @model_validator(mode="after")
+    def _streaming_is_required(self) -> Self:
+        # So that a backend that cannot stream is refused at startup.
+        if self.session.stream_speech and Feature.STREAMING not in self.tts.model.requires:
+            raise ValueError("stream_speech needs `requires: [streaming]` on the TTS model")
+        return self
 
 
 def load_config(path: Path) -> AppConfig:

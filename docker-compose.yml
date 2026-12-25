@@ -1,19 +1,18 @@
-# CPU development stack. Scaffolding only: it starts an empty Ray head and a
-# trace collector. Phase 1 deploys the Serve app and adds the client.
+# CPU development stack: the Ray Serve app and a trace collector.
 #
 # Ports bind to localhost on purpose. The Ray dashboard has no authentication
 # by default and accepts job submissions, so it must never be public.
 services:
-  ray:
+  app:
     build:
       context: .
       dockerfile: docker/Dockerfile.cpu
-    command: ray start --head --dashboard-host=0.0.0.0 --disable-usage-stats --block
     env_file:
       - path: .env
         required: false
     environment:
       HF_HOME: /cache/hf
+      RAY_USAGE_STATS_ENABLED: "0"
     volumes:
       - hf-cache:/cache/hf
       - ./configs:/app/configs:ro
@@ -22,11 +21,11 @@ services:
       - "127.0.0.1:8265:8265" # Ray dashboard
     shm_size: 2gb
     healthcheck:
-      test: ["CMD", "ray", "health-check"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
       interval: 10s
       timeout: 10s
       retries: 6
-      start_period: 20s
+      start_period: 600s # the first start downloads the models
     depends_on:
       - jaeger
 

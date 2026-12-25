@@ -14,7 +14,7 @@ def download(cfg: ModelConfig, patterns: list[str]) -> Path:
     return Path(path)
 
 
-def session(path: Path, providers: list[str], threads: int, spin: bool = True) -> Any:
+def open_session(path: Path | str, providers: list[str], threads: int, spin: bool = True) -> Any:
     import onnxruntime as ort
 
     opts = ort.SessionOptions()

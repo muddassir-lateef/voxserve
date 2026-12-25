@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
-from voxserve.backends._onnx import download, session
+from voxserve.backends._onnx import download, open_session
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import AsrChunk, AsrRequest, Leg, Pcm
@@ -89,7 +89,7 @@ class OnnxAsr:
         graphs = [f"{g}{suffix}.onnx" for g in ("encoder", "embed_tokens", "decoder")]
         path = download(cfg, ["config.json", "vocab.json", *graphs, *(f"{g}_data" for g in graphs)])
         self._encoder, self._embedder, self._decoder = (
-            session(path / g, opts.providers, opts.threads) for g in graphs
+            open_session(path / g, opts.providers, opts.threads) for g in graphs
         )
         self._cfg: dict[str, Any] = json.loads((path / "config.json").read_text("utf-8"))
         vocab = json.loads((path / "vocab.json").read_text("utf-8"))

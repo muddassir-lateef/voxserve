@@ -1,6 +1,13 @@
 # Local CPU run: smallest models, hosted LLM. Correctness, not speed.
-language: German
-voice: Vivian
+session:
+  language: German
+  voice: Vivian
+  stream_speech: true
+
+vad:
+  model_id: onnx-community/silero-vad
+  filename: onnx/model.onnx
+  revision: e71cae966052b992a7eca6b17738916ce0eca4ec
 
 asr:
   python: /venvs/asr/bin/python
@@ -25,3 +32,4 @@ tts:
     backend: onnx
     model_id: iNdioNicarao/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX
     revision: a88e93c326a641dc6b73870db065ebdfd8ee970c
+    requires: [streaming]

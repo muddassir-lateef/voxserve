@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 in progress. Registry and all CPU backends done and tested against real models. Next: Silero VAD, then the Serve app.
+**Status:** Phase 1 in progress. Backends, VAD, session, Serve app and file client work end to end on a CPU pod. The Docker image has not been built yet. Next: OpenTelemetry traces, CSV and HUD, then the load harness.
 
 ## Commands
 
@@ -25,7 +25,10 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv run pytest -m model                           # real models; run once per runtime environment
-docker compose up --build                        # Ray head + Jaeger
+docker compose up --build                        # the app + Jaeger
+python -m voxserve.app --config configs/cpu.yaml # the app, without compose
+python -m bench.make_audio --config configs/cpu.yaml --out runs/caller
+python -m voxserve.client runs/caller/1_where.wav runs/caller/2_number.wav
 ```
 
 Run Ray only in Docker. Lint, types and unit tests may run natively.
@@ -63,7 +66,16 @@ The same model served by different runtimes, chosen by config with no code chang
 
 `capabilities()` reports real differences. A request a backend cannot serve raises a clear error.
 
+### Where things live
+
+- `backends/`: the registry, one module per backend.
+- `session.py`: one call's conversation logic. It does not import Ray, so it is tested with fakes.
+- `app.py`: Ray Serve deployments and the WebSocket ingress. The only module that imports Ray.
+- `vad.py`, `sentences.py`, `demo.py` (German scenario and tool), `client.py`.
+
 ### Barge-in
+
+If the caller resumes before hearing any reply, the turn is not a barge-in: its audio is joined to what follows (`turn.resumed`). Only audio that was sent goes into the history. `cancel_ms` in the events covers the ingress only; the time until a replica is idle still has to be traced.
 
 An interruption cancels in-flight LLM generation and TTS synthesis. Cancellation latency is measured.
 

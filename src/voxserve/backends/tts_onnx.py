@@ -17,7 +17,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
-from voxserve.backends._onnx import download, session
+from voxserve.backends._onnx import download, open_session
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import Feature, Leg, TtsChunk, TtsRequest
@@ -83,13 +83,13 @@ class OnnxTts:
         self._codec_embed = np.load(path / "talker_codec_embed.npy")
         self._predictor_embed = np.load(path / "cp_codec_embeds.npy", mmap_mode="r")
 
-        self._talker = session(path / "talker_q8.onnx", opts.providers, opts.threads)
-        self._predictor = session(path / "cp_backbone_q8.onnx", opts.providers, opts.threads)
+        self._talker = open_session(path / "talker_q8.onnx", opts.providers, opts.threads)
+        self._predictor = open_session(path / "cp_backbone_q8.onnx", opts.providers, opts.threads)
         self._heads = [
-            session(path / "cp_heads" / f"head_{k}_q8.onnx", opts.providers, 1, spin=False)
+            open_session(path / "cp_heads" / f"head_{k}_q8.onnx", opts.providers, 1, spin=False)
             for k in range(self._groups - 1)
         ]
-        self._decoder = session(path / "decoder_12hz_fp32.onnx", opts.providers, opts.threads)
+        self._decoder = open_session(path / "decoder_12hz_fp32.onnx", opts.providers, opts.threads)
 
         vocab = int(self._talker_cfg["vocab_size"])
         self._eos = int(self._talker_cfg["codec_eos_token_id"])

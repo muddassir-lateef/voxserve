@@ -2,7 +2,7 @@
 
 A real-time German voice agent whose speech recognition, language and speech synthesis models are self-hosted behind a single Ray Serve application, with every stage of a turn traced and load-tested.
 
-> **Status: scaffolding.** The pipeline is not built yet and nothing has been measured. Sections marked TODO are stubs. This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
+> **Status: in development.** The CPU pipeline completes German calls end to end, but nothing has been benchmarked yet. Sections marked TODO are stubs. This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
 
 **Demo video:** TODO (2 to 3 minutes, live German call with the latency HUD)
 
@@ -65,7 +65,14 @@ cp .env.example .env    # add a hosted OpenAI-compatible endpoint
 docker compose up --build
 ```
 
-This currently starts an empty Ray cluster (dashboard at <http://localhost:8265>) and Jaeger (<http://localhost:16686>). TODO: the voice agent itself.
+The first start downloads the models. Then call the agent with recorded audio, one file per utterance (16 kHz mono WAV):
+
+```bash
+docker compose exec app python -m bench.make_audio --config configs/cpu.yaml --out runs/caller
+docker compose exec app python -m voxserve.client runs/caller/1_where.wav runs/caller/2_number.wav
+```
+
+TODO: trace export to Jaeger, the latency HUD and the browser microphone.
 
 On a CPU the LLM comes from a hosted endpoint, because a laptop cannot serve one at conversational speed. The backend registry makes that a config choice, not a separate code path.
 
