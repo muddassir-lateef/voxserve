@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2: the GPU image is published as `muddassirlateef/voxserve:gpu-90effdc`. In it, vLLM 0.36.0 accepts our engine settings, and the prompts and tool-call format were checked against the real tokenizers. No model has run on a GPU yet. Open: the GPU TTS returns whole sentences, so it must learn to stream before Phase 3 or it will likely miss the 800 ms target. `configs/cpu-batching.yaml` has not been run through the app either.
+**Status:** Phase 1 complete. Phase 2: the GPU image is published as `muddassirlateef/voxserve:gpu-90effdc`. In it, vLLM 0.36.0 accepts our engine settings, and the prompts and tool-call format were checked against the real tokenizers. No model has run on a GPU yet. The TTS streams, checked on CPU with the 1.7B model. The published image predates that; rebuild it before Phase 3. `configs/cpu-batching.yaml` has not been run through the app either.
 
 ## Commands
 
@@ -144,7 +144,7 @@ Warm up before measuring and say how. State hardware, model revision and exact c
 Found while scaffolding:
 
 9. **ASR and TTS cannot share a Python environment.** `qwen-tts` 0.1.1 pins `transformers==4.57.3`; native Qwen3-ASR (the `-hf` repos) needs `>=5.13`. Use one virtualenv per runtime, selected per deployment with Ray's `runtime_env={"py_executable": ...}`. Tested on Ray 2.61.0: batching, streaming and cancellation work across environments. Every environment needs the same Ray version.
-10. **The `qwen-tts` package does not stream audio.** Its docstrings say `non_streaming_mode=False` only simulates streaming text input. Its backend must not report streaming output unless we implement and test it. The `onnx` TTS backend does stream: it decodes audio while later frames are still being generated.
+10. **The `qwen-tts` package does not stream audio, but our backend does.** The package's `non_streaming_mode=False` only simulates streaming text input. `tts_transformers.py` takes each frame's codes from a hook on the talker and decodes them in chunks (`_codec.py`, shared with the `onnx` backend). It calls private methods of the package, so keep `qwen-tts==0.1.1` pinned. Run single requests in parallel only without padding: batches change a position offset stored on the model, so they run alone.
 11. **The Ray dashboard accepts jobs, so treat it as remote code execution.** Ray 2.61.0 asks for a token by default (`/api/...` answers 401); older versions had no authentication. Leave the token on, and read replica counts from the app's `/replicas` instead. Never expose port 8265 publicly. On a rented box, use an SSH tunnel.
 12. **The int8 ONNX ASR is not text-identical to the original.** On three synthetic German clips it wrote "vier sieben eins eins" where transformers and the fp32 ONNX export both wrote "4711", given the same prompt. Normalise numbers before computing WER, and report the difference.
 13. **The ONNX ASR decoder has a fixed batch size of 1.** The `onnx` ASR backend must not report batching.

@@ -10,23 +10,19 @@ the smaller code predictor fills in the rest one at a time.
 
 import json
 import threading
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator, Iterable, Sequence
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
+from voxserve.backends._codec import Chunking, speak
 from voxserve.backends._onnx import download, open_session
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import Feature, Leg, TtsChunk, TtsRequest
 from voxserve.config import ModelConfig
-
-SAMPLE_RATE = 24_000
-SAMPLES_PER_FRAME = 1920
-LEFT_CONTEXT = 25
-"""Frames re-decoded before each chunk so that chunks join cleanly."""
 
 type Floats = NDArray[np.float32]
 
@@ -109,26 +105,24 @@ class OnnxTts:
         return stream_in_thread(lambda stop: self._synthesise(req, stop))
 
     def _synthesise(self, req: TtsRequest, stop: threading.Event) -> Generator[TtsChunk]:
-        frames: list[list[int]] = []
-        sent = 0
-        for frame in self._frames(req):
+        opts = self._opts
+        chunking = Chunking(opts.first_chunk_frames, opts.chunk_frames) if req.stream else None
+        # Without the final chunk, a stopped generation just ends.
+        for chunk in speak(self._until(stop, self._frames(req)), self._decode, chunking):
             if stop.is_set():
                 return
-            frames.append(frame)
-            size = self._opts.chunk_frames if sent else self._opts.first_chunk_frames
-            if req.stream and len(frames) - sent >= size:
-                yield TtsChunk(self._decode(frames, sent), SAMPLE_RATE, is_final=False)
-                sent = len(frames)
-        yield TtsChunk(self._decode(frames, sent), SAMPLE_RATE, is_final=True)
+            yield chunk
 
-    def _decode(self, frames: list[list[int]], start: int) -> Floats:
-        """Turn frames from `start` onwards into audio."""
-        if start == len(frames):
-            return np.zeros(0, dtype=np.float32)
-        context = min(start, LEFT_CONTEXT)
-        codes = np.array(frames[start - context :], dtype=np.int64).T[None]
+    def _until(self, stop: threading.Event, frames: Iterable[list[int]]) -> Generator[list[int]]:
+        for frame in frames:
+            if stop.is_set():
+                return
+            yield frame
+
+    def _decode(self, frames: Sequence[list[int]]) -> Floats:
+        codes = np.array(frames, dtype=np.int64).T[None]
         wav: Floats = self._decoder.run(["wav"], {"audio_codes": codes})[0][0, 0]
-        return wav[context * SAMPLES_PER_FRAME :].astype(np.float32)
+        return wav
 
     def _frames(self, req: TtsRequest) -> Generator[list[int]]:
         opts, rng = self._opts, np.random.default_rng(self._opts.seed)

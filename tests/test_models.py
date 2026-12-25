@@ -141,6 +141,10 @@ def test_tts_streaming_matches_whole_utterance(tts: BoundBackend[Any, Any]) -> N
         pytest.skip(f"{tts.name} does not stream")
 
     async def run(stream: bool) -> tuple[list[Any], float]:
+        if tts.name == "transformers":  # samples from torch's global generator
+            import torch
+
+            torch.manual_seed(0)
         began, first, chunks = time.perf_counter(), 0.0, []
         async for chunk in tts.infer(TtsRequest(TEXT, "German", "Vivian", stream=stream)):
             first = first or time.perf_counter() - began
