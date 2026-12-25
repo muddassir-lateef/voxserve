@@ -19,13 +19,14 @@ services:
     ports:
       - "127.0.0.1:8000:8000" # Serve HTTP
       - "127.0.0.1:8265:8265" # Ray dashboard
-    shm_size: 2gb
+    mem_limit: 8g # also bounds the disk cache, which otherwise fills the VM
+    shm_size: 3gb # a limit, not a reservation; Ray wants 30% of memory
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
       interval: 10s
       timeout: 10s
       retries: 6
-      start_period: 600s # the first start downloads the models
+      start_period: 2h # the first start downloads 3.3 GB of models
     depends_on:
       - jaeger
 

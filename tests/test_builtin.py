@@ -35,8 +35,9 @@ def test_asr_backends_differ_as_documented() -> None:
     assert reg.supporting(Leg.ASR, {Feature.STREAMING, Feature.BATCHING}) == []
 
 
-def test_cpu_config_matches_its_backends() -> None:
-    cfg = load_config(Path(__file__).parent.parent / "configs" / "cpu.yaml")
+@pytest.mark.parametrize("name", ["cpu", "cpu-batching"])
+def test_configs_match_their_backends(name: str) -> None:
+    cfg = load_config(Path(__file__).parent.parent / "configs" / f"{name}.yaml")
     reg = default_registry()
     for leg, deployment in ((Leg.ASR, cfg.asr), (Leg.LLM, cfg.llm), (Leg.TTS, cfg.tts)):
         reg.create(leg, deployment.model)

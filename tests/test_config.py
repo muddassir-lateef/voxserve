@@ -15,9 +15,14 @@ def test_shipped_configs_are_valid(path: Path) -> None:
     load_config(path)
 
 
-def test_cpu_config_asks_for_no_gpu() -> None:
-    cfg = load_config(next(p for p in CONFIGS if p.stem == "cpu"))
-    assert all(d.scaling.num_gpus == 0 for d in (cfg.asr, cfg.llm, cfg.tts))
+def test_cpu_configs_ask_for_no_gpu() -> None:
+    for path in (p for p in CONFIGS if p.stem.startswith("cpu")):
+        cfg = load_config(path)
+        assert all(d.scaling.num_gpus == 0 for d in (cfg.asr, cfg.llm, cfg.tts))
+
+
+def test_batch_settings_require_batching() -> None:
+    cfg = load_config(next(p for p in CONFIGS if p.stem == "cpu-batching"))
     assert Feature.BATCHING in cfg.asr.model.required_features
 
 

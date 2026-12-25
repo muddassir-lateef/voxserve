@@ -1,0 +1,36 @@
+# CPU run with batched, replicated ASR on transformers. Each ASR replica needs about
+# 5 GB of memory, so this is for a larger machine than cpu.yaml.
+session:
+  language: German
+  voice: Vivian
+  stream_speech: true
+
+vad:
+  model_id: onnx-community/silero-vad
+  filename: onnx/model.onnx
+  revision: e71cae966052b992a7eca6b17738916ce0eca4ec
+
+asr:
+  python: /venvs/asr/bin/python
+  scaling: { min_replicas: 1, max_replicas: 2, num_cpus: 2 }
+  model:
+    backend: transformers
+    model_id: Qwen/Qwen3-ASR-0.6B-hf
+    revision: 7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c
+    batch: { max_batch_size: 4, batch_wait_timeout_s: 0.05 }
+
+llm:
+  scaling: { min_replicas: 1, max_replicas: 2, num_cpus: 0.5 }
+  model:
+    backend: openai_compatible # endpoint and key come from .env
+    model_id: accounts/fireworks/models/deepseek-v4p1-flash
+    requires: [streaming, tools]
+    options: { reasoning_effort: none }
+
+tts:
+  scaling: { min_replicas: 1, max_replicas: 1, num_cpus: 3 }
+  model:
+    backend: onnx
+    model_id: iNdioNicarao/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX
+    revision: a88e93c326a641dc6b73870db065ebdfd8ee970c
+    requires: [streaming]

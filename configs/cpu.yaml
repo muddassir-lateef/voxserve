@@ -1,4 +1,4 @@
-# Local CPU run: smallest models, hosted LLM. Correctness, not speed.
+# Local CPU run: smallest models, least memory, hosted LLM. Correctness, not speed.
 session:
   language: German
   voice: Vivian
@@ -9,14 +9,15 @@ vad:
   filename: onnx/model.onnx
   revision: e71cae966052b992a7eca6b17738916ce0eca4ec
 
+# About 1.7 GB of memory, against 5 GB per replica on transformers. This export
+# cannot batch; see cpu-batching.yaml.
 asr:
-  python: /venvs/asr/bin/python
-  scaling: { min_replicas: 1, max_replicas: 2, num_cpus: 2 }
+  scaling: { min_replicas: 1, max_replicas: 1, num_cpus: 2 }
   model:
-    backend: transformers
-    model_id: Qwen/Qwen3-ASR-0.6B-hf
-    revision: 7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c
-    batch: { max_batch_size: 4, batch_wait_timeout_s: 0.05 }
+    backend: onnx
+    model_id: OpenVoiceOS/qwen3-asr-0.6b-onnx
+    revision: 05ac7b041a8e2acbfe8ffc895664ced67a2a4c58
+    options: { precision: int8 }
 
 llm:
   scaling: { min_replicas: 1, max_replicas: 2, num_cpus: 0.5 }

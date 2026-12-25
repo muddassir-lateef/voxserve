@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
 from ray import serve
 
 from voxserve.backends.builtin import default_registry
@@ -157,8 +157,21 @@ class Ingress:
         self._models = RayModels(vad, asr, llm, tts)
 
     @web.get("/healthz")
-    async def healthz(self) -> dict[str, str]:
-        return {"status": "ok"}
+    async def healthz(self, response: Response) -> dict[str, str]:
+        """Healthy only once every deployment has loaded its model."""
+        status = await asyncio.to_thread(serve.status)
+        states = {
+            name: str(deployment.status.value)
+            for app in status.applications.values()
+            for name, deployment in app.deployments.items()
+        }
+        # UPSCALING and DOWNSCALING deployments already have a working replica
+        # unless this is the first start, which reports UPDATING.
+        if not states or any(
+            s in ("UPDATING", "UNHEALTHY", "DEPLOY_FAILED") for s in states.values()
+        ):
+            response.status_code = 503
+        return states
 
     @web.websocket("/call")
     async def call(self, socket: WebSocket) -> None:
