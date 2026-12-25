@@ -1,6 +1,5 @@
 """Qwen3.5 on vLLM, inside the replica."""
 
-import asyncio
 import json
 import re
 import uuid
@@ -8,6 +7,7 @@ from collections.abc import AsyncGenerator, Iterator, Mapping, Sequence
 from contextlib import aclosing
 from typing import Any
 
+from voxserve.backends._loop import run_apart
 from voxserve.backends._vllm import Engine, EngineOptions
 from voxserve.backends.base import Capabilities
 from voxserve.backends.errors import BackendError
@@ -114,7 +114,7 @@ class VllmLlm:
             async for _ in self.infer(request):
                 pass
 
-        asyncio.run(warm())
+        run_apart(warm())
 
     def unload(self) -> None:
         self._engine.shutdown()

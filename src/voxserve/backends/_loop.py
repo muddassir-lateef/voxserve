@@ -3,8 +3,16 @@
 import asyncio
 import threading
 from collections.abc import AsyncGenerator, Callable, Coroutine
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing
 from typing import Any
+
+
+def run_apart(work: Coroutine[Any, Any, None]) -> None:
+    """Block until `work` is done. Unlike `asyncio.run`, this also works where a
+    loop is already running, as in the constructor of a Ray Serve replica."""
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(asyncio.run, work).result()
 
 
 class _Done:

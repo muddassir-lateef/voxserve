@@ -6,6 +6,7 @@ from contextlib import aclosing
 
 import numpy as np
 
+from voxserve.backends._loop import run_apart
 from voxserve.backends._vllm import Engine, EngineOptions
 from voxserve.backends.base import Capabilities
 from voxserve.backends.errors import BackendError
@@ -43,7 +44,11 @@ class VllmAsr:
 
     def warmup(self) -> None:
         request = AsrRequest(np.zeros(16_000, dtype=np.float32), 16_000, "German")
-        asyncio.run(self._transcribe(request))
+
+        async def warm() -> None:
+            await self._transcribe(request)
+
+        run_apart(warm())
 
     def unload(self) -> None:
         self._engine.shutdown()

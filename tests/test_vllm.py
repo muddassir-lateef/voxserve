@@ -143,9 +143,7 @@ def test_both_backends_keep_the_contract(monkeypatch: pytest.MonkeyPatch) -> Non
             await check_close_after_first_chunk(backend, request)
             assert FakeEngine.last.active == 0
 
-    # Warm-up blocks, as it does in a replica, so it runs outside this loop.
-    monkeypatch.setattr(asr_vllm.VllmAsr, "warmup", lambda self: None)
-    monkeypatch.setattr(llm_vllm.VllmLlm, "warmup", lambda self: None)
+    # Ray Serve constructs replicas inside a running loop, so warm-up must work there.
     asyncio.run(scenario())
 
 
