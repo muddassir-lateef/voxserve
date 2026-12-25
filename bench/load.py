@@ -127,6 +127,19 @@ async def watch_replicas(host: str, peak: dict[str, int]) -> None:
         await asyncio.sleep(2)
 
 
+async def watch_gpu(samples: list[tuple[int, int]]) -> None:
+    """Collect (utilisation in percent, memory in MiB) twice a second."""
+    query = "--query-gpu=utilization.gpu,memory.used"
+    while True:
+        process = await asyncio.create_subprocess_exec(
+            "nvidia-smi", query, "--format=csv,noheader,nounits", stdout=asyncio.subprocess.PIPE
+        )
+        out, _ = await process.communicate()
+        utilisation, memory = out.decode().splitlines()[0].split(",")
+        samples.append((int(utilisation), int(memory)))
+        await asyncio.sleep(0.5)
+
+
 async def sweep(args: argparse.Namespace, out: Path) -> None:
     audio = [read_wav(path) for path in args.files]
     config = (await get(args.host, "settings"))["config"]
@@ -155,7 +168,10 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
         writer.writeheader()
         for calls in args.levels:
             peak: dict[str, int] = {}
-            watcher = asyncio.create_task(watch_replicas(args.host, peak))
+            gpu: list[tuple[int, int]] = []
+            watchers = [asyncio.create_task(watch_replicas(args.host, peak))]
+            if args.gpu:
+                watchers.append(asyncio.create_task(watch_gpu(gpu)))
             turns: list[Turn] = []
             began = time.perf_counter()
             for _ in range(args.rounds):
@@ -167,13 +183,20 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
                     )
                 )
                 turns.extend(turn for row in rows for turn in row)
-            if watcher.done():
-                watcher.result()  # raises: replica counts are part of the result
-            watcher.cancel()
+            for watcher in watchers:
+                if watcher.done():
+                    watcher.result()  # raises: these numbers are part of the result
+                watcher.cancel()
             level = {
                 "calls": calls,
                 "seconds": round(time.perf_counter() - began, 1),
                 "peak_replicas": peak,
+                "gpu": {
+                    "utilisation_percent_p50": percentile([u for u, _ in gpu], 50),
+                    "peak_memory_mib": max(m for _, m in gpu),
+                }
+                if gpu
+                else None,
                 **summarise(turns),
             }
             results["levels"].append(level)
@@ -194,6 +217,7 @@ def main() -> None:
     parser.add_argument("--ramp", type=float, default=5, help="seconds to spread the starts over")
     parser.add_argument("--timeout", type=float, default=60, help="seconds per reply")
     parser.add_argument("--hardware", required=True, help="recorded with the results")
+    parser.add_argument("--gpu", action="store_true", help="record nvidia-smi; run on the GPU box")
     parser.add_argument("--host", default="localhost:8000")
     parser.add_argument("--out", type=Path, default=Path("runs/load"))
     parser.add_argument("files", type=Path, nargs="+")

@@ -103,7 +103,7 @@ Attributes on every span: `backend`, `model_id`, `replica_id`, `batch_size`, `co
 3. Backend comparison: one ASR model on all three backends. Latency, throughput, memory, WER.
 4. Vendor claims: ASR 0.6B "2000 times throughput at a concurrency of 128", TTS "97ms".
 
-`bench/load.py` runs the sweep and writes `runs/load/<time>/`. Unanswered turns count as the slowest, so a percentile can be `null`. Results with `model_id: stub` used `bench/stub_llm.py`: never report them as LLM latency. GPU utilisation is not recorded yet.
+`bench/load.py` runs the sweep and writes `runs/load/<time>/`. Unanswered turns count as the slowest, so a percentile can be `null`. Results with `model_id: stub` used `bench/stub_llm.py`: never report them as LLM latency. `--gpu` records utilisation and memory. `bench/tts_speed.py` tests whether speech is made faster than it plays.
 
 Warm up before measuring and say how. State hardware, model revision and exact config for every number. Report results that contradict expectations.
 
