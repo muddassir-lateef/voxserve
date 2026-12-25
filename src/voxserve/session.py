@@ -88,6 +88,11 @@ class CallSession:
         self._history_before = 0
         self._trace: TurnTrace | None = None
         self._vad_by: ServedBy | None = None
+        self._min_speech_ns = vad.min_speech_ms * 1_000_000
+        self._partial: asyncio.Task[None] | None = None
+        self._partial_samples = 0
+        self._speech_began_ns = 0
+        self._first_partial: tuple[int, ServedBy] | None = None
 
     @property
     def history(self) -> tuple[Mapping[str, Any], ...]:
@@ -106,6 +111,7 @@ class CallSession:
             await asyncio.wait([self._turn])
 
     async def close(self) -> None:
+        self._stop_partial()
         await self._stop_turn("hung_up")
 
     async def _listen(self, block: Pcm) -> None:
@@ -122,8 +128,38 @@ class CallSession:
                 await self._on_speech_end(utterance)
             elif not self._endpointer.speaking:
                 self._heard = self._heard[-self._pre_roll :]
+        if self._endpointer.speaking:
+            self._maybe_transcribe_so_far()
+
+    def _maybe_transcribe_so_far(self) -> None:
+        """Ask for a partial transcript, at most one at a time per call."""
+        every_ms = self._cfg.partial_every_ms
+        if every_ms is None or (self._partial and not self._partial.done()):
+            return
+        if len(self._heard) - self._partial_samples >= every_ms * SAMPLE_RATE / 1000:
+            self._partial_samples = len(self._heard)
+            self._partial = asyncio.create_task(self._transcribe_so_far(self._heard))
+
+    async def _transcribe_so_far(self, audio: Pcm) -> None:
+        request = AsrRequest(audio, SAMPLE_RATE, self._cfg.language, partial=True)
+        try:
+            served = await self._models.transcribe(request, {})
+        except Exception:
+            # Partials are only for display. The final transcript does not need them.
+            log.exception("partial transcript failed")
+            return
+        if text := served.value.text.strip():
+            self._first_partial = self._first_partial or (time.time_ns(), served.by)
+            await self._event("asr.partial", text=text)
+
+    def _stop_partial(self) -> None:
+        if self._partial:
+            self._partial.cancel()
+        self._partial = None
 
     async def _on_speech_start(self) -> None:
+        self._speech_began_ns = time.time_ns() - self._min_speech_ns
+        self._partial_samples, self._first_partial = 0, None
         # Always tell the client to drop queued audio: a reply can be fully sent
         # and still be playing.
         await self._caller.send_event({"type": "clear"})
@@ -133,6 +169,7 @@ class CallSession:
             await self._event(name, cancel_ms=(time.time_ns() - began) / 1e6)
 
     async def _on_speech_end(self, utterance: Pcm) -> None:
+        self._stop_partial()  # the final transcript needs the model now
         await self._stop_turn("turn.resumed")
         if len(self._unanswered):
             del self._history[self._history_before :]
@@ -143,6 +180,11 @@ class CallSession:
         self._trace = trace = self._new_trace(self._turn_id, self._silence_ms)
         assert self._vad_by
         trace.speech_end(self._vad_by)
+        # Say when partials are off, rather than leaving a gap to guess about.
+        trace.set("first_partial_supported", self._cfg.partial_every_ms is not None)
+        if self._first_partial:
+            at_ns, by = self._first_partial
+            trace.stage("asr.first_partial", by, self._speech_began_ns, at_ns)
         await self._event("vad.speech_end", speech_s=len(utterance) / SAMPLE_RATE)
         self._turn = asyncio.create_task(self._take_turn(utterance, trace))
 
@@ -169,9 +211,6 @@ class CallSession:
             served = await self._models.transcribe(request, trace.carrier)
             heard = served.value.text.strip()
             trace.stage("asr.final", served.by)
-            # Partials need streaming ASR, which no CPU backend has. Say so
-            # rather than inventing a number.
-            trace.set("first_partial_supported", False)
             await self._event("asr.final", text=heard)
             if heard:
                 self._history.append({"role": "user", "content": heard})

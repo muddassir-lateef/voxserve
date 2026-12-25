@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, ConfigDict
 
+from voxserve.backends._gpu import one_load_at_a_time
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.errors import UnsupportedCapability
@@ -42,6 +43,10 @@ class TransformersAsr:
         import transformers as hf
 
         self._opts = opts = Options.model_validate(cfg.options)
+        with one_load_at_a_time(opts.device):
+            self._load(cfg, opts, torch, hf)
+
+    def _load(self, cfg: ModelConfig, opts: Options, torch: Any, hf: Any) -> None:
         torch.set_num_threads(opts.threads)
         dtype = getattr(torch, opts.dtype)
         self._processor = hf.AutoProcessor.from_pretrained(cfg.model_id, revision=cfg.revision)

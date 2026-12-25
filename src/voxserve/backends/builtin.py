@@ -8,9 +8,9 @@ _PACKAGE = "voxserve.backends"
 BUILTIN = {
     (Leg.ASR, "onnx"): "asr_onnx:OnnxAsr",
     (Leg.ASR, "transformers"): "asr_transformers:TransformersAsr",
-    (Leg.ASR, "vllm"): "vllm_pending:VllmAsr",
+    (Leg.ASR, "vllm"): "asr_vllm:VllmAsr",
     (Leg.LLM, "openai_compatible"): "llm_openai:OpenAiCompatibleLlm",
-    (Leg.LLM, "vllm"): "vllm_pending:VllmLlm",
+    (Leg.LLM, "vllm"): "llm_vllm:VllmLlm",
     (Leg.TTS, "onnx"): "tts_onnx:OnnxTts",
     (Leg.TTS, "transformers"): "tts_transformers:TransformersTts",
 }

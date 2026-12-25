@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete, awaiting review. The voice pipeline, tracing, the HUD at `/` and the load harness all run in Docker on the laptop. `configs/cpu-batching.yaml` has not been run through the app yet. Do not start Phase 2 until the author approves it.
+**Status:** Phase 1 complete. Phase 2 in progress: the vLLM backends, `configs/gpu.yaml`, `configs/gpu-2b.yaml` and `docker/Dockerfile.gpu` are written and tested only with a fake engine. Nothing has run on a GPU, and the image has not been built. `configs/cpu-batching.yaml` has not been run through the app either.
 
 ## Commands
 
@@ -135,8 +135,8 @@ Warm up before measuring and say how. State hardware, model revision and exact c
 1. **vLLM defaults to `gpu_memory_utilization=0.90`** and starves the other deployments. Set it explicitly on every vLLM instance. The brief suggests roughly 0.35 and 0.40 when both ASR and LLM use vLLM. Note that 0.40 of 24 GB is 9.6 GB, less than the 4B LLM's ~10 GB of weights, so recalculate before Phase 3.
 2. **Ray's `num_gpus` is accounting, not enforcement.** Ray will overcommit the card and you get an OOM. The VRAM budget is ours to enforce.
 3. **Keep Qwen3.5 thinking mode off.** It causes seconds of silence before first audio. Verify it under the real serving config.
-4. **Verify vLLM support for Qwen3.5's Gated DeltaNet hybrid attention and for Qwen3-ASR streaming before booking GPU time.**
-5. **Qwen3-ASR streaming on vLLM gives no timestamps and no batching.** Anything needing timestamps routes to `transformers`, explicitly. Per the model card, timestamps also need the separate `Qwen/Qwen3-ForcedAligner-0.6B` model.
+4. **vLLM 0.36.0 supports both models, checked in its source, not yet on a card.** Its built-in realtime mode for Qwen3-ASR is useless here: it cuts audio into separate 5-second pieces. We send the growing audio again instead (`partial_every_ms`), as Qwen's own package does.
+5. **Qwen3-ASR on vLLM gives no timestamps.** The "no batching while streaming" limit on the model card belongs to the `qwen-asr` package; the engine batches continuously, so `batch_size` on its spans is always 1 and says nothing. Anything needing timestamps routes to `transformers`, explicitly. Per the model card, timestamps also need the separate `Qwen/Qwen3-ForcedAligner-0.6B` model.
 6. **RunPod's HTTP proxy may not carry WebRTC or WebSocket well.** Test transport early in Phase 3. `--source file` is the reproducible benchmark input; the live microphone is for the video only.
 7. **Ray on native Windows is unreliable.** Always Docker.
 8. **The local GTX 1650 cannot run any of this.** Do not design around it.
@@ -148,5 +148,7 @@ Found while scaffolding:
 11. **The Ray dashboard accepts jobs, so treat it as remote code execution.** Ray 2.61.0 asks for a token by default (`/api/...` answers 401); older versions had no authentication. Leave the token on, and read replica counts from the app's `/replicas` instead. Never expose port 8265 publicly. On a rented box, use an SSH tunnel.
 12. **The int8 ONNX ASR is not text-identical to the original.** On three synthetic German clips it wrote "vier sieben eins eins" where transformers and the fp32 ONNX export both wrote "4711", given the same prompt. Normalise numbers before computing WER, and report the difference.
 13. **The ONNX ASR decoder has a fixed batch size of 1.** The `onnx` ASR backend must not report batching.
-14. **Give both ASR runtimes the same prompt.** `onnx-asr` puts the language in the system prompt; transformers prefills `language German<asr_text>`. Use the transformers form.
+14. **Give both ASR runtimes the same prompt.** `onnx-asr` puts the language in the system prompt; transformers prefills `language German<asr_text>`. Use the transformers form, empty system turn included. vLLM's own transcription prompt omits that turn.
 15. **Pin `tokenizers<1` for the ONNX TTS environment.** Version 1.0 removed `Tokenizer.encode`, which the export's reference code uses.
+16. **Load one GPU model at a time** (`_gpu.py`). vLLM sizes its cache from the memory in use on the whole card.
+17. **The GPU image is built on a RunPod pod with kaniko** (`docker/build_on_pod.sh`), never on the laptop: the connection is too slow. Its torch needs CUDA 13, so pick a host whose driver supports that.

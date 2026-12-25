@@ -97,6 +97,8 @@ class SessionConfig(_Strict):
     language: str
     voice: str
     stream_speech: bool
+    partial_every_ms: int | None = Field(default=None, ge=100)
+    """New speech between partial transcripts. Off when unset."""
 
 
 class TelemetryConfig(_Strict):
@@ -117,6 +119,8 @@ class AppConfig(_Strict):
         # So that a backend that cannot stream is refused at startup.
         if self.session.stream_speech and Feature.STREAMING not in self.tts.model.requires:
             raise ValueError("stream_speech needs `requires: [streaming]` on the TTS model")
+        if self.session.partial_every_ms and Feature.STREAMING not in self.asr.model.requires:
+            raise ValueError("partial_every_ms needs `requires: [streaming]` on the ASR model")
         return self
 
 

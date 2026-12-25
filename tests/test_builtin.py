@@ -32,10 +32,10 @@ def test_asr_backends_differ_as_documented() -> None:
     reg = default_registry()
     assert reg.supporting(Leg.ASR, {Feature.STREAMING}) == ["vllm"]
     assert reg.supporting(Leg.ASR, {Feature.TIMESTAMPS}) == ["transformers"]
-    assert reg.supporting(Leg.ASR, {Feature.STREAMING, Feature.BATCHING}) == []
+    assert reg.supporting(Leg.ASR, {Feature.STREAMING, Feature.TIMESTAMPS}) == []
 
 
-@pytest.mark.parametrize("name", ["cpu", "cpu-batching"])
+@pytest.mark.parametrize("name", ["cpu", "cpu-batching", "cpu-stub", "gpu", "gpu-2b"])
 def test_configs_match_their_backends(name: str) -> None:
     cfg = load_config(Path(__file__).parent.parent / "configs" / f"{name}.yaml")
     reg = default_registry()

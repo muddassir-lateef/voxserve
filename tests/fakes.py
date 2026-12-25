@@ -3,8 +3,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
 
-import numpy as np
-
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import AsrChunk, AsrRequest, Feature, Leg, Word
 from voxserve.config import ModelConfig
@@ -29,8 +27,8 @@ class _FakeAsr:
     async def infer(self, req: AsrRequest) -> AsyncGenerator[AsrChunk]:
         self.active += 1
         try:
-            if not isinstance(req.audio, np.ndarray):
-                async for _ in req.audio:
+            if req.partial:
+                for _ in range(3):
                     yield AsrChunk("hallo", is_final=False)
             await asyncio.sleep(0)
             words = (Word("hallo", 0.0, 0.4),) if req.timestamps else None

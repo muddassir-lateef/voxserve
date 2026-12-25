@@ -4,7 +4,7 @@ A request states which features it needs through `required_features`, so the
 registry can refuse it before any model code runs.
 """
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
@@ -27,8 +27,9 @@ class Feature(StrEnum):
 
     STREAMING = "streaming"
     """Emits results before the work is complete. For ASR this means partial
-    transcripts while audio is still arriving. Splitting text into sentences
-    and synthesising each one whole does not count for TTS."""
+    transcripts while the caller is still speaking, without holding up other
+    callers. Splitting text into sentences and synthesising each one whole does
+    not count for TTS."""
 
     BATCHING = "batching"
     """Runs several requests in one model call."""
@@ -50,17 +51,22 @@ class BackendRequest(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AsrRequest:
-    """`audio` is a whole utterance, or an iterator of frames when streaming."""
+    """`audio` is a whole utterance or, if `partial`, all of it so far.
 
-    audio: Pcm | AsyncIterator[Pcm]
+    Sending everything again each time keeps the replicas stateless, and Qwen's
+    own streaming does the same.
+    """
+
+    audio: Pcm
     sample_rate: int
     language: str
     timestamps: bool = False
+    partial: bool = False
 
     @property
     def required_features(self) -> Features:
         needed = set()
-        if not isinstance(self.audio, np.ndarray):
+        if self.partial:
             needed.add(Feature.STREAMING)
         if self.timestamps:
             needed.add(Feature.TIMESTAMPS)

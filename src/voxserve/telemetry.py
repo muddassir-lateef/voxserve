@@ -116,10 +116,16 @@ class ReplicaMeter:
 
     @contextmanager
     def work(self, name: str, carrier: Carrier) -> Iterator[Span]:
-        """Trace one request. The span ends when the model is idle again."""
+        """Trace one request. The span ends when the model is idle again.
+
+        Without a carrier the work belongs to no turn yet, as with partial
+        transcripts. It counts towards concurrency but leaves no span.
+        """
         self._active += 1
-        parent = TraceContextTextMapPropagator().extract(dict(carrier))
-        span = self._tracer.start_span(name, context=parent, attributes=asdict(self.by()))
+        span: Span = trace.INVALID_SPAN
+        if carrier:
+            parent = TraceContextTextMapPropagator().extract(dict(carrier))
+            span = self._tracer.start_span(name, context=parent, attributes=asdict(self.by()))
         finished = False
         try:
             yield span
@@ -159,9 +165,15 @@ class TurnTrace:
         """The wait from the caller falling silent until we were sure of it."""
         self.stage("vad.speech_end", by, since_ns=self._speech_ended_ns)
 
-    def stage(self, name: str, by: ServedBy | None = None, since_ns: int | None = None) -> float:
-        """Record a stage that ends now. Returns its length in milliseconds."""
-        start, end = since_ns or self.detected_ns, time.time_ns()
+    def stage(
+        self,
+        name: str,
+        by: ServedBy | None = None,
+        since_ns: int | None = None,
+        until_ns: int | None = None,
+    ) -> float:
+        """Record a stage, which ends now by default. Returns its length in milliseconds."""
+        start, end = since_ns or self.detected_ns, until_ns or time.time_ns()
         if self._open:
             attributes = {**asdict(by or self._local), "turn": self._turn}
             self._tracer.start_span(

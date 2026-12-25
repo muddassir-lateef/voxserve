@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
@@ -22,17 +22,12 @@ S, B, T = Feature.STREAMING, Feature.BATCHING, Feature.TIMESTAMPS
 SILENCE: Pcm = np.zeros(160, dtype=np.float32)
 
 
-async def frames(n: int = 3) -> AsyncIterator[Pcm]:
-    for _ in range(n):
-        yield SILENCE
-
-
 def whole(timestamps: bool = False) -> AsrRequest:
     return AsrRequest(SILENCE, 16_000, "German", timestamps=timestamps)
 
 
 def streaming(timestamps: bool = False) -> AsrRequest:
-    return AsrRequest(frames(), 16_000, "German", timestamps=timestamps)
+    return AsrRequest(SILENCE, 16_000, "German", timestamps=timestamps, partial=True)
 
 
 def config(backend: str, requires: Iterable[Feature] = (), batch: bool = False) -> ModelConfig:

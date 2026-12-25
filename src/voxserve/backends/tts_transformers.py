@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, ConfigDict
 
+from voxserve.backends._gpu import one_load_at_a_time
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import Feature, Leg, TtsChunk, TtsRequest
@@ -42,12 +43,13 @@ class TransformersTts:
 
         self._opts = opts = Options.model_validate(cfg.options)
         torch.set_num_threads(opts.threads)
-        self._tts = Qwen3TTSModel.from_pretrained(
-            cfg.model_id,
-            revision=cfg.revision,
-            device_map=opts.device,
-            dtype=getattr(torch, opts.dtype),
-        )
+        with one_load_at_a_time(opts.device):
+            self._tts = Qwen3TTSModel.from_pretrained(
+                cfg.model_id,
+                revision=cfg.revision,
+                device_map=opts.device,
+                dtype=getattr(torch, opts.dtype),
+            )
         self._lock = threading.Lock()
         self._voice = self._tts.get_supported_speakers()[0]
 

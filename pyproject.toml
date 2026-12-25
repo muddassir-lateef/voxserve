@@ -15,29 +15,43 @@ dependencies = [
     "numpy>=2",
     "opentelemetry-exporter-otlp-proto-http>=1.30",
     "opentelemetry-sdk>=1.30",
-    "pydantic>=2.10", "pyyaml>=6"]
+    "pydantic>=2.10",
+    "pyyaml>=6",
+]
 
 # One virtualenv per runtime. qwen-tts pins transformers==4.57.3 while native
-# Qwen3-ASR needs >=5.13, so those two extras cannot be installed together.
+# Qwen3-ASR and vLLM need version 5, so they cannot be installed together.
 [project.optional-dependencies]
 serve = ["ray[serve]==2.61.0"]
 client = ["websockets>=14"]
 onnx = ["huggingface-hub>=0.36", "onnxruntime>=1.24", "tokenizers>=0.22,<1"]
 asr-transformers = ["accelerate>=1.12", "torch>=2.9", "transformers>=5.13"]
 tts-transformers = ["qwen-tts==0.1.1", "torch>=2.9", "torchaudio>=2.9"]
+# GPU image only. The vllm environment also runs the transformers ASR backend.
+vllm = ["accelerate>=1.12", "vllm==0.36.0; sys_platform == 'linux'"]
+# The same torch as vLLM pins, so the image holds its files once.
+tts-cuda = ["qwen-tts==0.1.1", "torch==2.14.0", "torchaudio>=2.9"]
 
 [tool.uv]
-conflicts = [[{ extra = "asr-transformers" }, { extra = "tts-transformers" }]]
+conflicts = [[
+    { extra = "asr-transformers" },
+    { extra = "tts-transformers" },
+    { extra = "vllm" },
+    { extra = "tts-cuda" },
+]]
 
-# CPU wheels only for now. Phase 2 adds the CUDA build.
+# CPU wheels for the CPU extras. The GPU extras use the CUDA wheels on PyPI.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cpu" }
-torchaudio = { index = "pytorch-cpu" }
+torch = [
+    { index = "pytorch-cpu", extra = "asr-transformers" },
+    { index = "pytorch-cpu", extra = "tts-transformers" },
+]
+torchaudio = { index = "pytorch-cpu", extra = "tts-transformers" }
 
 [dependency-groups]
 dev = ["mypy>=1.13", "pytest>=8.3", "ruff>=0.8", "types-pyyaml>=6"]
@@ -59,7 +73,7 @@ files = ["src", "tests", "bench"]
 
 # Runtimes live in their own environments and ship few or no types.
 [[tool.mypy.overrides]]
-module = ["fastapi.*", "huggingface_hub.*", "onnxruntime.*", "qwen_tts.*", "ray.*", "tokenizers.*", "torch.*", "transformers.*", "websockets.*"]
+module = ["fastapi.*", "huggingface_hub.*", "onnxruntime.*", "qwen_tts.*", "ray.*", "tokenizers.*", "torch.*", "transformers.*", "vllm.*", "websockets.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

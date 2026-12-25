@@ -1,0 +1,31 @@
+# GPU image: the same code as the CPU image, with CUDA runtimes.
+#
+# Built without Docker, by kaniko on a RunPod pod that runs this same base image
+# (docker/build_on_pod.sh). So: no cache mounts, which kaniko would keep in the
+# image, and one layer per step that is worth keeping apart.
+FROM runpod/base:3.1.1-ubuntu2404
+
+COPY --from=ghcr.io/astral-sh/uv:0.9.4 /uv /usr/local/bin/uv
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 sox \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+ENV UV_PYTHON=/usr/bin/python3.12 UV_PYTHON_DOWNLOADS=never UV_HTTP_TIMEOUT=600
+# One layer and one cache, so files that the environments share are hard links to
+# a single copy. The cache has to be on the same filesystem and removed in here.
+RUN export UV_CACHE_DIR=/venvs/.cache UV_LINK_MODE=hardlink \
+    && sync() { UV_PROJECT_ENVIRONMENT=/venvs/$1 uv sync --locked --no-dev --no-install-project --extra serve "${@:2}"; } \
+    && sync main --extra onnx --extra client \
+    && sync vllm --extra vllm \
+    && sync tts --extra tts-cuda \
+    && rm -rf /venvs/.cache
+
+COPY README.md LICENSE ./
+COPY src ./src
+COPY configs ./configs
+COPY bench ./bench
+# On a pod, weights belong on the network volume, which RunPod mounts here.
+ENV PYTHONPATH=/app/src:/app PATH=/venvs/main/bin:$PATH HF_HOME=/workspace/hf-cache \
+    RAY_USAGE_STATS_ENABLED=0
+# No CMD: the base image starts SSH, and the app is started from there.

@@ -1,0 +1,47 @@
+# GPU run on one 24 GB card: gpu.yaml with a smaller LLM, if memory is tight.
+#
+# NOT YET RUN. The memory shares are planned from the size of the weights and must
+# be checked on the card. Ray's num_gpus only schedules; gpu_memory_utilization is
+# what limits a vLLM engine, and nothing limits the TTS.
+session:
+  language: German
+  voice: Vivian
+  stream_speech: false # this TTS runtime returns whole sentences
+  partial_every_ms: 500
+
+telemetry:
+  csv_dir: runs/traces # also sent to OTEL_EXPORTER_OTLP_ENDPOINT, if set
+
+vad:
+  model_id: onnx-community/silero-vad
+  filename: onnx/model.onnx
+  revision: e71cae966052b992a7eca6b17738916ce0eca4ec
+
+asr: # 4.7 GB of weights
+  python: /venvs/vllm/bin/python
+  scaling: { num_cpus: 1, num_gpus: 0.25, max_ongoing_requests: 128 }
+  model:
+    backend: vllm
+    model_id: Qwen/Qwen3-ASR-1.7B
+    revision: 7278e1e70fe206f11671096ffdd38061171dd6e5
+    requires: [streaming]
+    options: { gpu_memory_utilization: 0.26, max_model_len: 2048 }
+
+llm: # 4.6 GB of weights
+  python: /venvs/vllm/bin/python
+  scaling: { num_cpus: 1, num_gpus: 0.5, max_ongoing_requests: 128 }
+  model:
+    backend: vllm
+    model_id: Qwen/Qwen3.5-2B
+    revision: 15852e8c16360a2fea060d615a32b45270f8a8fc
+    requires: [streaming, tools]
+    options: { gpu_memory_utilization: 0.30, max_model_len: 4096 }
+
+tts: # 4.5 GB of weights
+  python: /venvs/tts/bin/python
+  scaling: { num_cpus: 1, num_gpus: 0.25 }
+  model:
+    backend: transformers
+    model_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    revision: 0c0e3051f131929182e2c023b9537f8b1c68adfe
+    options: { device: cuda, dtype: bfloat16 }

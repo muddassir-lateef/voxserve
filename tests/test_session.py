@@ -20,6 +20,7 @@ from voxserve.backends.types import (
     TtsChunk,
     TtsRequest,
 )
+from voxserve.config import SessionConfig
 from voxserve.demo import PARCEL_STATUS
 from voxserve.session import CallSession
 from voxserve.telemetry import Carrier, Served, ServedBy, TurnTrace
@@ -95,7 +96,9 @@ def new_call(models: FakeModels) -> tuple[CallSession, FakeCaller]:
     return call, caller
 
 
-def traced_call(models: FakeModels) -> tuple[CallSession, FakeCaller, InMemorySpanExporter]:
+def traced_call(
+    models: FakeModels, cfg: SessionConfig | None = None
+) -> tuple[CallSession, FakeCaller, InMemorySpanExporter]:
     caller, exporter = FakeCaller(), InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
@@ -104,7 +107,7 @@ def traced_call(models: FakeModels) -> tuple[CallSession, FakeCaller, InMemorySp
     def new_trace(turn: int, silence_ms: float) -> TurnTrace:
         return TurnTrace(tracer, ServedBy("ingress", "", "i"), turn, silence_ms)
 
-    call = CallSession(models, caller, PARCEL_STATUS, CPU.session, CPU.vad, new_trace)
+    call = CallSession(models, caller, PARCEL_STATUS, cfg or CPU.session, CPU.vad, new_trace)
     return call, caller, exporter
 
 
@@ -271,5 +274,42 @@ def test_an_interrupted_turn_is_traced_as_such() -> None:
         assert (spans["turn"].attributes or {})["outcome"] == "barge_in"
         assert "barge_in" in spans
         assert "tts.complete" not in spans
+
+    asyncio.run(scenario())
+
+
+def test_partials_arrive_while_the_caller_speaks_and_never_delay_the_answer() -> None:
+    async def scenario() -> None:
+        models = FakeModels([say("Guten Tag.")])
+        transcribe, stuck = models.transcribe, asyncio.Event()
+        partials: list[int] = []
+
+        async def hearing(req: AsrRequest, trace: Carrier) -> Served[AsrChunk]:
+            if not req.partial:
+                return await transcribe(req, trace)
+            assert not trace, "no turn exists yet"
+            partials.append(len(req.audio))
+            if len(partials) > 1:
+                await stuck.wait()  # a slow partial must not hold up the turn
+            return Served(AsrChunk("Guten", is_final=True), BY)
+
+        models.transcribe = hearing  # type: ignore[method-assign]
+        cfg = CPU.session.model_copy(update={"partial_every_ms": 100})
+        call, _, exporter = traced_call(models, cfg)
+        for _ in range(8):
+            await call.feed(LOUD)
+            await asyncio.sleep(0.005)
+        await call.feed(QUIET)
+        async with asyncio.timeout(2):
+            await call.wait_for_turn()
+
+        assert len(partials) == 2, "one at a time"
+        assert partials[1] > partials[0], "each has all the audio so far"
+        assert len(models.utterances) == 1
+        spans = {s.name: s for s in exporter.get_finished_spans()}
+        first, turn = spans["asr.first_partial"], spans["turn"]
+        assert (turn.attributes or {})["first_partial_supported"] is True
+        assert first.end_time and first.start_time and spans["asr.final"].start_time
+        assert first.start_time < first.end_time < spans["asr.final"].start_time
 
     asyncio.run(scenario())
