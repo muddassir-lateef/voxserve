@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "voxserve"
+version = "0.0.0"
+description = "A real-time voice agent with self-hosted ASR, LLM and TTS behind one Ray Serve application, traced and load-tested per stage."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=2", "pydantic>=2.10", "pyyaml>=6"]
+
+# Model runtimes are deliberately not declared yet. qwen-tts pins
+# transformers==4.57.3 while native Qwen3-ASR needs transformers>=5.13, so they
+# cannot share one environment. The Phase 1 design settles the isolation.
+[project.optional-dependencies]
+serve = ["ray[serve]>=2.40"]
+
+[dependency-groups]
+dev = ["mypy>=1.13", "pytest>=8.3", "ruff>=0.8", "types-pyyaml>=6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/voxserve"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = ["gpu: needs a CUDA device; never runs in CI"]

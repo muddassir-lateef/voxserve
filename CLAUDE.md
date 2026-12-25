@@ -1,0 +1,130 @@
+# voxserve
+
+A real-time German voice agent whose ASR, LLM and TTS models are self-hosted behind one Ray Serve application. Every millisecond of a turn is attributable to a stage, and concurrency behaviour is measured. It is a benchmark and demo repository, not a product.
+
+**What it proves:** multi-backend serving, Ray Serve orchestration, instrumentation and measurement. The voice layer is only the delivery vehicle, so weight effort accordingly.
+
+**Full spec:** `PROJECT_BRIEF.md` or `voxserve_PROJECT_BRIEF.md`, local and gitignored. Read it if present. Never commit it, quote its design rationale in a committed file, or remove it from `.gitignore`.
+
+## Workflow
+
+Work in phases and **stop at each boundary for review**.
+
+1. **Local, CPU only, zero spend.** Everything under Architecture and Instrumentation, plus the load harness. Exit: a full German turn completes end to end on the laptop with a complete trace, and the harness runs a concurrency sweep without crashing. No GPU work is designed before this passes.
+2. **Containerise and publish.** CUDA image with vLLM, pushed to Docker Hub. Verify vLLM support (gotcha 4) before booking a GPU.
+3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
+4. **Write-up.** README, charts, numbers.
+
+**Status:** Phase 1 in progress. Plan approved and both spikes passed; building the backend registry.
+
+## Commands
+
+```bash
+uv sync                                          # dev environment
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest -m "not gpu"
+docker compose up --build                        # Ray head + Jaeger
+```
+
+Run Ray only in Docker. Lint, types and unit tests may run natively.
+
+## Constraints
+
+- Budget about $20 in total. The GPU meter starts only once the code already works.
+- Development machine: 6 cores, 31 GB RAM, Windows 11, Docker Desktop on WSL2. Treat its GPU as unavailable.
+- Benchmark hardware: one rented RTX A5000, 24 GB.
+- In local development the LLM is not self-hosted. It uses a free hosted OpenAI-compatible endpoint, which the registry makes a config change.
+- The demo is in German. Licence is MIT.
+
+## Architecture
+
+One Ray Serve app, four deployments:
+
+```
+audio in -> VAD (Silero ONNX, CPU) -> ASR -> LLM -> TTS -> audio out
+```
+
+| Leg | Backends | Local model | GPU model |
+|---|---|---|---|
+| ASR | `vllm` (streaming), `transformers` (batch, timestamps), `onnx` (quantized, CPU) | `Qwen/Qwen3-ASR-0.6B` | `Qwen/Qwen3-ASR-1.7B` |
+| LLM | `vllm`, `openai_compatible` | hosted endpoint | `Qwen/Qwen3.5-4B`, or `Qwen/Qwen3.5-2B` if VRAM is tight |
+| TTS | `transformers`, `onnx` | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` |
+
+- Each deployment has its own replica count, autoscaling bounds and GPU fraction.
+- `@serve.batch` on at least ASR, with `max_batch_size` and `batch_wait_timeout_s` from config.
+- Fractional `num_gpus` packs replicas onto one card.
+- If VRAM is tight, shrink the LLM to 2B. Do not shrink the TTS.
+
+### Backend registry: the centrepiece
+
+The same model served by different runtimes, chosen by config with no code change. A backend implements `load`, `warmup`, `infer` (async iterator of chunks), `capabilities` and `unload`. Treat it as the core design, not a utility layer.
+
+`capabilities()` reports real differences. A request a backend cannot serve raises a clear error.
+
+### Barge-in
+
+An interruption cancels in-flight LLM generation and TTS synthesis. Cancellation latency is measured.
+
+## Instrumentation
+
+OpenTelemetry, one trace per turn. Spans: `turn` (parent), `vad.speech_end`, `asr.first_partial`, `asr.final`, `llm.first_token`, `llm.complete`, `tts.first_audio`, `tts.complete`, `playback.start`.
+
+Attributes on every span: `backend`, `model_id`, `replica_id`, `batch_size`, `concurrency`.
+
+- Headline metric: `vad.speech_end` to `playback.start`.
+- Report p50, p95 and p99 per stage. Never means.
+- Export to Jaeger and to a flat CSV. A live HUD shows per-stage timings.
+
+## Benchmarks (`bench/`)
+
+1. Latency budget: single call, at least 100 turns.
+2. Concurrency sweep: 1, 5, 10, 20, 50, 100 calls. Mark where time-to-first-audio p95 crosses 800 ms, and record replica counts and GPU utilisation.
+3. Backend comparison: one ASR model on all three backends. Latency, throughput, memory, WER.
+4. Vendor claims: ASR 0.6B "2000 times throughput at a concurrency of 128", TTS "97ms".
+
+Warm up before measuring and say how. State hardware, model revision and exact config for every number. Report results that contradict expectations.
+
+## Hard rules
+
+**Never commit, in any file, comment or commit message:**
+
+- The name of any employer or company connected with the author, past, present or prospective, or a statement that the project is aimed at one.
+- Any employer-specific detail, figure, hardware name, model name or internal finding.
+- Real call audio, customer data or third-party recordings. Test audio is synthetic, from the TTS leg, or public domain.
+- API keys, tokens or endpoint credentials. `.env.example` holds placeholders only.
+
+**Claims:**
+
+- Never describe this as production, deployed or in use by anyone. The README says so plainly.
+- Never state a performance number that a script in the repo cannot regenerate. If something was not measured, say so instead of estimating.
+- Label model-card figures as vendor claims until measured here, then report the measurement with its hardware.
+
+**Engineering:**
+
+- The CPU and GPU paths are the same code with a different config file. Any divergence is a bug.
+- The registry reports capability differences honestly and refuses unsupported combinations loudly. No silent fallbacks.
+- `bench/run_all.sh` regenerates every figure in the README.
+- `LICENSE` holds the MIT text and nothing else, or GitHub shows it as "Other".
+- CI runs lint, typecheck and the CPU tests, and stays green.
+
+## Gotchas
+
+1. **vLLM defaults to `gpu_memory_utilization=0.90`** and starves the other deployments. Set it explicitly on every vLLM instance. The brief suggests roughly 0.35 and 0.40 when both ASR and LLM use vLLM. Note that 0.40 of 24 GB is 9.6 GB, less than the 4B LLM's ~10 GB of weights, so recalculate before Phase 3.
+2. **Ray's `num_gpus` is accounting, not enforcement.** Ray will overcommit the card and you get an OOM. The VRAM budget is ours to enforce.
+3. **Keep Qwen3.5 thinking mode off.** It causes seconds of silence before first audio. Verify it under the real serving config.
+4. **Verify vLLM support for Qwen3.5's Gated DeltaNet hybrid attention and for Qwen3-ASR streaming before booking GPU time.**
+5. **Qwen3-ASR streaming on vLLM gives no timestamps and no batching.** Anything needing timestamps routes to `transformers`, explicitly. Per the model card, timestamps also need the separate `Qwen/Qwen3-ForcedAligner-0.6B` model.
+6. **RunPod's HTTP proxy may not carry WebRTC or WebSocket well.** Test transport early in Phase 3. `--source file` is the reproducible benchmark input; the live microphone is for the video only.
+7. **Ray on native Windows is unreliable.** Always Docker.
+8. **The local GTX 1650 cannot run any of this.** Do not design around it.
+
+Found while scaffolding:
+
+9. **ASR and TTS cannot share a Python environment.** `qwen-tts` 0.1.1 pins `transformers==4.57.3`; native Qwen3-ASR (the `-hf` repos) needs `>=5.13`. Use one virtualenv per runtime, selected per deployment with Ray's `runtime_env={"py_executable": ...}`. Tested on Ray 2.61.0: batching, streaming and cancellation work across environments. Every environment needs the same Ray version.
+10. **The `qwen-tts` package does not stream audio.** Its docstrings say `non_streaming_mode=False` only simulates streaming text input. Its backend must not report streaming output unless we implement and test it. The ONNX export generates frame by frame, so real streaming is feasible there.
+11. **The Ray dashboard has no authentication by default and accepts jobs.** Never expose port 8265 publicly. On a rented box, use an SSH tunnel.
+12. **The int8 ONNX ASR is not text-identical to the original.** On three synthetic German clips it wrote "vier sieben eins eins" where transformers and the fp32 ONNX export both wrote "4711", given the same prompt. Normalise numbers before computing WER, and report the difference.
+13. **The ONNX ASR decoder has a fixed batch size of 1.** The `onnx` ASR backend must not report batching.
+14. **Give both ASR runtimes the same prompt.** `onnx-asr` puts the language in the system prompt; transformers prefills `language German<asr_text>`. Use the transformers form.
+15. **Pin `tokenizers<1` for the ONNX TTS environment.** Version 1.0 removed `Tokenizer.encode`, which the export's reference code uses.

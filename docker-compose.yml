@@ -1,0 +1,40 @@
+# CPU development stack. Scaffolding only: it starts an empty Ray head and a
+# trace collector. Phase 1 deploys the Serve app and adds the client.
+#
+# Ports bind to localhost on purpose. The Ray dashboard has no authentication
+# by default and accepts job submissions, so it must never be public.
+services:
+  ray:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.cpu
+    command: ray start --head --dashboard-host=0.0.0.0 --disable-usage-stats --block
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HF_HOME: /cache/hf
+    volumes:
+      - hf-cache:/cache/hf
+      - ./configs:/app/configs:ro
+    ports:
+      - "127.0.0.1:8000:8000" # Serve HTTP
+      - "127.0.0.1:8265:8265" # Ray dashboard
+    shm_size: 2gb
+    healthcheck:
+      test: ["CMD", "ray", "health-check"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      - jaeger
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686" # UI
+      - "127.0.0.1:4317:4317" # OTLP gRPC
+
+volumes:
+  hf-cache:

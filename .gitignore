@@ -1,0 +1,46 @@
+# Private planning input. Never commit it: it holds context that must stay out of the repo.
+PROJECT_BRIEF.md
+*_PROJECT_BRIEF.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Model weights and caches
+.cache/
+hf-cache/
+models/
+*.onnx
+*.onnx.data
+*.safetensors
+
+# Audio: only synthetic fixtures, un-ignored explicitly, may be committed
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.opus
+
+# Local run output
+/runs/
+
+# Editors, OS, local agent settings
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
