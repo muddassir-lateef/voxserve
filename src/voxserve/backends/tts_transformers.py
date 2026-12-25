@@ -5,6 +5,7 @@ of each 80 ms frame from every step, though, so a hook on it is enough to stream
 """
 
 import asyncio
+import sys
 import threading
 from collections.abc import AsyncGenerator, Generator, Sequence
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from voxserve.backends._codec import SAMPLE_RATE, Chunking, speak
 from voxserve.backends._gpu import one_load_at_a_time
+from voxserve.backends._qwen_tts_fast import speed_up
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import Feature, Leg, Pcm, TtsChunk, TtsRequest
@@ -37,6 +39,8 @@ class Options(BaseModel):
     chunk_frames: int = Field(default=12, ge=1)
     max_parallel: int = Field(default=1, ge=1)
     """Sentences generated at the same time. Others wait."""
+    compiled: bool = False
+    """Use the faster inner loops. Compiling adds to the first start on a machine."""
 
 
 class _Generation(threading.local):
@@ -112,6 +116,11 @@ class TransformersTts:
                 self._running.frames.put(codes[0])
 
         talker = self._tts.model.talker
+        if opts.compiled:
+            speed_up(talker, opts.max_parallel)
+            # Python hands its lock between threads every 5 ms by default, long
+            # compared with one model step. The decoder thread would stall the talker.
+            sys.setswitchinterval(0.0002)
         talker.register_forward_pre_hook(check)
         talker.register_forward_hook(collect)
 

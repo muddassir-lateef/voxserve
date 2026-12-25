@@ -10,6 +10,7 @@ import asyncio
 import time
 from collections.abc import Iterator
 from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -19,9 +20,11 @@ from tests.backend_contract import check_close_after_first_chunk, check_ends_wit
 from voxserve.backends.builtin import default_registry
 from voxserve.backends.registry import BoundBackend
 from voxserve.backends.types import AsrRequest, Feature, Leg, Pcm, TtsRequest
-from voxserve.config import ModelConfig
+from voxserve.config import ModelConfig, load_config
 
 pytestmark = pytest.mark.model
+
+CONFIGS = Path(__file__).parent.parent / "configs"
 
 TEXT = "Guten Tag, ich möchte wissen, wo mein Paket ist."
 RUNTIME = {
@@ -161,6 +164,35 @@ def test_tts_streaming_matches_whole_utterance(tts: BoundBackend[Any, Any]) -> N
     print(f"waveform correlation {similarity:.4f}")
     assert similarity > 0.98
     asyncio.run(check_close_after_first_chunk(tts, TtsRequest(TEXT, "German", "Vivian", True)))
+
+
+def test_the_fast_loop_makes_the_same_codes() -> None:
+    """Needs a GPU: rounding differs between runs on some CPUs."""
+    if not installed("qwen_tts"):
+        pytest.skip("qwen-tts is not installed in this environment")
+    import torch
+
+    if not torch.cuda.is_available():
+        pytest.skip("no GPU")
+    from voxserve.backends._qwen_tts_fast import speed_up
+    from voxserve.backends.tts_transformers import TransformersTts
+
+    model = load_config(CONFIGS / "gpu.yaml").tts.model
+    options = {**model.options, "dtype": "float32", "compiled": False}
+    backend = TransformersTts()
+    backend.load(model.model_copy(update={"options": options}))
+
+    def codes(seed: int) -> Any:
+        torch.manual_seed(seed)
+        return backend._generate([TtsRequest(TEXT, "German", "Vivian")])[0]
+
+    expected = [codes(seed) for seed in range(3)]
+    speed_up(backend._tts.model.talker, max_parallel=1)
+    for seed, package in enumerate(expected):
+        fast = codes(seed)
+        equal = package.shape == fast.shape and bool((package == fast).all())
+        print(f"seed {seed}: {len(package)} and {len(fast)} frames, identical: {equal}")
+        assert equal
 
 
 def test_asr(asr: BoundBackend[Any, Any], speech: Pcm) -> None:

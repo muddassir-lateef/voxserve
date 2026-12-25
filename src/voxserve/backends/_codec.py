@@ -18,7 +18,12 @@ package's own decoder uses the same number between its chunks."""
 class Chunking:
     first: int
     """Frames in the first chunk: fewer means sooner, but less of a buffer."""
-    rest: int
+    most: int
+    """Chunks grow by half up to this size. A big second chunk would take longer
+    to make than the small first one takes to play."""
+
+    def after(self, size: int) -> int:
+        return min(self.most, size + max(1, size // 2))
 
 
 def speak[F](
@@ -27,6 +32,7 @@ def speak[F](
     """Yield audio, ending with one final chunk. Without `chunking`, only that one."""
     made: list[F] = []
     sent = 0
+    size = chunking.first if chunking else 0
 
     def audio() -> Pcm:
         if sent == len(made):
@@ -36,7 +42,8 @@ def speak[F](
 
     for frame in frames:
         made.append(frame)
-        if chunking and len(made) - sent >= (chunking.rest if sent else chunking.first):
+        if chunking and len(made) - sent >= size:
             yield TtsChunk(audio(), SAMPLE_RATE, is_final=False)
             sent = len(made)
+            size = chunking.after(size)
     yield TtsChunk(audio(), SAMPLE_RATE, is_final=True)
