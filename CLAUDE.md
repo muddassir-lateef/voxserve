@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 in progress. Backends, VAD, session, Serve app, file client and tracing work end to end in Docker on the laptop. Next: the HUD, then the load harness.
+**Status:** Phase 1 in progress. Backends, VAD, session, Serve app, file client, tracing and HUD work end to end in Docker on the laptop. The HUD at `/` works with a microphone and with recordings. Next: the load harness, the last piece of Phase 1.
 
 ## Commands
 
@@ -72,6 +72,7 @@ The same model served by different runtimes, chosen by config with no code chang
 - `session.py`: one call's conversation logic. It does not import Ray, so it is tested with fakes.
 - `app.py`: Ray Serve deployments and the WebSocket ingress. The only module that imports Ray.
 - `telemetry.py`: spans, the CSV exporter, and `Served`, which carries who did the work.
+- `hud.html`: the live latency page. One file, no build step, served at `/`.
 - `vad.py`, `sentences.py`, `demo.py` (German scenario and tool), `client.py`.
 
 ### Barge-in

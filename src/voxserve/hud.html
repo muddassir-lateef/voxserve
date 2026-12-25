@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>voxserve: live latency</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11, 11, 11, .1);
+    --asr: #257de0; --llm: #f47230; --tts: #00b894; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --ring: rgba(255, 255, 255, .1);
+      --asr: #338ced; --llm: #e76624; --tts: #00a888;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--page); color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; display: grid; gap: 16px;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  h1 { font-size: 20px; margin: 0 auto 0 0; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  section { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 18px; }
+  button, .file { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--axis);
+    background: var(--surface); color: var(--ink); cursor: pointer; }
+  button:disabled, .file.off { opacity: .45; cursor: default; pointer-events: none; }
+  button:focus-visible, .file:focus-within { outline: 2px solid var(--asr); outline-offset: 2px; }
+  .file input { position: absolute; opacity: 0; width: 1px; }
+  .note { color: var(--ink-2); font-size: 13px; margin: 0; }
+  #status { color: var(--ink-2); min-width: 9em; }
+  #hero { font-size: 56px; font-weight: 600; line-height: 1.1; margin: 6px 0 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 10px; color: var(--ink-2); font-size: 13px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .legend .dash { width: 0; height: 12px; border-radius: 0; border-left: 1.5px dashed var(--ink-2); vertical-align: -2px; }
+  #plot { position: relative; }
+  .row { display: grid; grid-template-columns: 64px 1fr 72px; align-items: center; height: 34px; }
+  .row .name, .row .total { font-size: 13px; color: var(--ink-2); }
+  .row .total { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: 100%; border-left: 1px solid var(--axis); }
+  .bar { position: absolute; left: 0; top: 7px; height: 20px; display: flex; gap: 2px; }
+  .seg { height: 100%; min-width: 0; }
+  .seg:last-child { border-radius: 0 4px 4px 0; }
+  .target { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed var(--ink-2); }
+  .ticks { display: grid; grid-template-columns: 64px 1fr 72px; height: 20px; }
+  .ticks div { position: relative; }
+  .ticks span { position: absolute; white-space: nowrap; transform: translateX(-50%); font-size: 12px; color: var(--ink-2);
+    font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 14px; }
+  th { text-align: right; font-weight: 500; color: var(--ink-2); }
+  td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 6px; border-top: 1px solid var(--grid); }
+  th:first-child, td:first-child, th:last-child, td:last-child { text-align: left; }
+  #talk { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; margin-top: 10px; }
+  .line { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--ring); max-width: 88%; }
+  .line b { display: block; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+  .agent { align-self: flex-end; background: var(--page); }
+  .info { align-self: center; border: 0; color: var(--ink-2); font-size: 13px; padding: 0; overflow-wrap: anywhere; }
+  .bad::before { content: "⚠ "; color: var(--critical); }
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface);
+    padding: 5px 9px; border-radius: 6px; font-size: 13px; }
+  @media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); } body { padding: 12px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>voxserve: live latency</h1>
+    <span id="status" role="status">Not connected</span>
+    <button id="mic">Call with microphone</button>
+    <label class="file" id="pick">Call with recordings<input id="files" type="file" accept="audio/*" multiple></label>
+    <button id="stop" disabled>Hang up</button>
+  </header>
+
+  <section aria-labelledby="t1">
+    <h2 id="t1">Time to first audio, latest turn</h2>
+    <p id="hero" aria-live="polite">–</p>
+    <p class="note">From the moment the end of speech is detected until the first audio is sent.
+      The silence needed to detect it (<span id="silence">–</span>) comes before that and is not included.</p>
+    <div class="legend">
+      <span><i style="background:var(--asr)"></i>Speech recognition</span>
+      <span><i style="background:var(--llm)"></i>LLM, to first sentence</span>
+      <span><i style="background:var(--tts)"></i>Speech synthesis, to first audio</span>
+      <span><i class="dash"></i>Target, 800 ms</span>
+    </div>
+    <div id="plot"></div>
+    <table>
+      <thead><tr><th>Turn</th><th>Speech rec.</th><th>LLM</th><th>Synthesis</th><th>Total</th><th>Outcome</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="t2">
+    <h2 id="t2">Conversation</h2>
+    <p class="note">Use headphones with the microphone, or the agent may interrupt itself.</p>
+    <div id="talk"></div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+
+<script>
+"use strict";
+const TARGET_MS = 800, SHOWN = 8;
+const PARTS = [["asr", "Speech recognition"], ["llm", "LLM"], ["tts", "Speech synthesis"]];
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const ms = (v) => v === undefined ? "–" : `${Math.round(v).toLocaleString("en")} ms`;
+
+// ---- turns ----------------------------------------------------------------
+let turns = [];
+
+/** Lengths of the three parts so far. The part in progress grows until it ends. */
+function parts(turn) {
+  const marks = [turn.asr, turn.sentence, turn.audio];
+  const out = {};
+  let from = 0;
+  for (let i = 0; i < PARTS.length; i++) {
+    if (marks[i] === undefined) {
+      if (!turn.outcome) out[PARTS[i][0]] = Math.max(0, performance.now() - turn.t0 - from);
+      break;
+    }
+    out[PARTS[i][0]] = marks[i] - from;
+    from = marks[i];
+  }
+  return out;
+}
+
+function onEvent(e) {
+  const d = e.details;
+  let turn = turns.find((t) => t.id === e.turn);
+  if (e.name === "vad.speech_end") {
+    turn = { id: e.turn, t0: performance.now() - e.ms };
+    turns.push(turn);
+  }
+  // Events arrive late by varying amounts. The least delayed one is closest to the server's clock.
+  if (turn) turn.t0 = Math.min(turn.t0, performance.now() - e.ms);
+  if (e.name === "asr.final") { turn.asr = e.ms; if (d.text) say("caller", "Caller", d.text); }
+  if (e.name === "reply") { turn.sentence ??= e.ms; say("agent", "Agent", d.text); }
+  if (e.name === "playback.start") turn.audio = e.ms;
+  if (e.name === "tool") say("info", "", `${d.name}(${JSON.stringify(d.arguments)}) → ${d.result}`);
+  if (e.name === "turn.complete") turn.outcome = "Complete";
+  if (e.name === "barge_in") { turn.outcome = "Interrupted"; say("info", "", "Caller interrupted"); }
+  if (e.name === "turn.resumed") turn.outcome = "Caller went on";
+  if (e.name === "error") { turn.outcome = "Failed"; say("info bad", "", d.message); }
+  draw();
+}
+
+function say(cls, who, text) {
+  const line = el("div", `line ${cls}`);
+  if (who) line.append(el("b", "", who));
+  line.append(text);
+  $("talk").append(line);
+  $("talk").scrollTop = $("talk").scrollHeight;
+}
+
+function draw() {
+  const shown = turns.slice(-SHOWN).map((t) => {
+    const p = parts(t);
+    return { t, p, total: Object.values(p).reduce((a, b) => a + b, 0) };
+  });
+  const most = Math.max(1000, ...shown.map((s) => s.total));
+  const step = [250, 500, 1000, 2000, 5000, 10000, 30000].find((s) => most / s <= 5) ?? 60000;
+  const max = Math.ceil(most / step) * step;
+  const pct = (v) => `${(100 * v) / max}%`;
+
+  const plot = $("plot");
+  plot.replaceChildren();
+  for (const { t, p, total } of shown) {
+    const row = el("div", "row"), track = el("div", "track"), bar = el("div", "bar");
+    bar.style.width = pct(total);
+    for (const [key, name] of PARTS) {
+      if (!(p[key] > 0)) continue;
+      const seg = el("div", "seg");
+      seg.style.background = `var(--${key})`;
+      seg.style.flex = `${p[key]} 1 0`;
+      seg.dataset.tip = `Turn ${t.id}, ${name}: ${ms(p[key])}`;
+      bar.append(seg);
+    }
+    const target = el("div", "target");
+    target.style.left = pct(TARGET_MS);
+    track.append(bar, target);
+    row.append(el("span", "name", `Turn ${t.id}`), track, el("span", "total", ms(total)));
+    plot.append(row);
+  }
+  if (shown.length) {
+    const ticks = el("div", "ticks"), axis = el("div");
+    for (let v = 0; v <= max; v += step) {
+      const tick = el("span", "", step < 1000 ? `${v}` : `${v / 1000} s`);
+      tick.style.left = pct(v);
+      axis.append(tick);
+    }
+    ticks.append(el("div"), axis, el("div"));
+    plot.append(ticks);
+  }
+
+  $("rows").replaceChildren(...shown.map(({ t, p, total }) => {
+    const tr = el("tr");
+    const answered = t.audio !== undefined;
+    for (const cell of [t.id, ms(p.asr), ms(p.llm), ms(p.tts), answered ? ms(total) : "–", t.outcome ?? "…"])
+      tr.append(el("td", "", cell));
+    return tr;
+  }));
+  const last = turns.findLast((t) => t.audio !== undefined);
+  $("hero").textContent = ms(last?.audio);
+}
+
+function tick() {
+  // Redraw only while something is still growing, so hovering stays stable.
+  if (turns.some((t) => t.audio === undefined && !t.outcome)) draw();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+document.addEventListener("pointermove", (e) => {
+  const text = e.target.dataset?.tip, tip = $("tip");
+  tip.hidden = !text;
+  if (!text) return;
+  tip.textContent = text;
+  tip.style.left = `${Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${e.clientY + 14}px`;
+});
+
+// ---- the call --------------------------------------------------------------
+const RATE_IN = 16000, RATE_OUT = 24000, FRAME = 512;
+let call = null;
+
+function toPcm(samples) {
+  const pcm = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) pcm[i] = Math.max(-1, Math.min(1, samples[i])) * 32767;
+  return pcm.buffer;
+}
+
+async function connect() {
+  turns = [];
+  $("talk").replaceChildren();
+  draw();
+  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call`);
+  socket.binaryType = "arraybuffer";
+  const speaker = new AudioContext({ sampleRate: RATE_OUT });
+  const c = { socket, speaker, playing: new Set(), playUntil: 0, waiters: [], cleanup: [] };
+  call = c;
+  controls();
+  socket.onmessage = ({ data }) => {
+    if (typeof data !== "string") return play(c, data);
+    const e = JSON.parse(data);
+    if (e.type === "clear") return silence(c);
+    onEvent(e);
+    c.waiters = c.waiters.filter((w) => !(w.names.includes(e.name) && (w.done(e.name), true)));
+  };
+  socket.onclose = () => { if (call === c) hangUp("Call ended"); };
+  await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("Could not connect")); });
+  $("status").textContent = "Connected";
+  return c;
+}
+
+function play(c, data) {
+  const pcm = new Int16Array(data);
+  const buffer = c.speaker.createBuffer(1, pcm.length, RATE_OUT);
+  const out = buffer.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+  const source = new AudioBufferSourceNode(c.speaker, { buffer });
+  source.connect(c.speaker.destination);
+  c.playUntil = Math.max(c.playUntil, c.speaker.currentTime);
+  source.start(c.playUntil);
+  c.playUntil += buffer.duration;
+  c.playing.add(source);
+  source.onended = () => c.playing.delete(source);
+}
+
+function silence(c) {
+  for (const source of c.playing) source.stop();
+  c.playing.clear();
+  c.playUntil = 0;
+}
+
+function hangUp(why = "Not connected") {
+  const c = call;
+  if (!c) return;
+  call = null;
+  for (const undo of c.cleanup) undo();
+  silence(c);
+  c.speaker.close();
+  c.socket.close();
+  for (const t of turns) t.outcome ??= "Hung up";
+  draw();
+  $("status").textContent = why;
+  controls();
+}
+
+function controls() {
+  $("mic").disabled = $("files").disabled = !!call;
+  $("pick").classList.toggle("off", !!call);
+  $("stop").disabled = !call;
+}
+
+async function withMicrophone() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  });
+  const c = await connect();
+  const input = new AudioContext({ sampleRate: RATE_IN });
+  c.cleanup.push(() => { stream.getTracks().forEach((t) => t.stop()); input.close(); });
+  const code = `registerProcessor("tap", class extends AudioWorkletProcessor {
+    constructor() { super(); this.buffer = new Float32Array(${FRAME}); this.n = 0; }
+    process([[samples]]) {
+      for (const s of samples ?? []) {
+        this.buffer[this.n++] = s;
+        if (this.n === ${FRAME}) { this.port.postMessage(this.buffer.slice()); this.n = 0; }
+      }
+      return true;
+    }
+  })`;
+  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  await input.audioWorklet.addModule(url);
+  URL.revokeObjectURL(url);
+  const tap = new AudioWorkletNode(input, "tap", { numberOfOutputs: 0 });
+  tap.port.onmessage = ({ data }) => {
+    if (c.socket.readyState === WebSocket.OPEN) c.socket.send(toPcm(data));
+  };
+  input.createMediaStreamSource(stream).connect(tap);
+  $("status").textContent = "Listening";
+}
+
+async function withRecordings(files) {
+  const decoder = new OfflineAudioContext(1, 1, RATE_IN);  // decoding resamples to its rate
+  const clips = [];
+  for (const file of files) clips.push(await decoder.decodeAudioData(await file.arrayBuffer()));
+  const c = await connect();
+  for (const [i, clip] of clips.entries()) {
+    $("status").textContent = `Playing ${files[i].name}`;
+    // A second of silence lets the server find the end of the speech.
+    const samples = new Float32Array(clip.length + RATE_IN);
+    samples.set(clip.getChannelData(0));
+    const answered = new Promise((done) => c.waiters.push({ names: ["turn.complete", "error"], done }));
+    const began = performance.now();
+    for (let at = 0; at < samples.length; at += FRAME) {
+      const due = began + (1000 * at) / RATE_IN;
+      await new Promise((ok) => setTimeout(ok, Math.max(0, due - performance.now())));
+      if (call !== c) return;
+      c.socket.send(toPcm(samples.subarray(at, at + FRAME)));
+    }
+    await answered;
+    while (call === c && c.playing.size) await new Promise((ok) => setTimeout(ok, 100));
+    if (call !== c) return;
+  }
+  hangUp("Finished");
+}
+
+const run = (start) => start().catch((error) => { hangUp(); $("status").textContent = error.message; });
+$("mic").onclick = () => run(withMicrophone);
+$("files").onchange = ({ target }) => {
+  const files = [...target.files].sort((a, b) => a.name.localeCompare(b.name));
+  target.value = "";
+  if (files.length) run(() => withRecordings(files));
+};
+$("stop").onclick = () => hangUp();
+fetch("settings").then((r) => r.json()).then((s) => { $("silence").textContent = ms(s.min_silence_ms); });
+draw();
+</script>
+</body>
+</html>

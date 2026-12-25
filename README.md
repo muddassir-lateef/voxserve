@@ -72,7 +72,7 @@ docker compose exec app python -m bench.make_audio --config configs/cpu.yaml --o
 docker compose exec app python -m voxserve.client runs/caller/1_where.wav runs/caller/2_number.wav
 ```
 
-TODO: trace export to Jaeger, the latency HUD and the browser microphone.
+Or open <http://localhost:8000> to call with a microphone and watch the latency of each turn live. Traces appear in Jaeger at <http://localhost:16686> and as CSV files in `runs/traces`.
 
 On a CPU the LLM comes from a hosted endpoint, because a laptop cannot serve one at conversational speed. The backend registry makes that a config choice, not a separate code path.
 

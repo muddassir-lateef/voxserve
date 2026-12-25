@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from ray import serve
 
 from voxserve.backends.builtin import default_registry
@@ -35,6 +36,7 @@ from voxserve.vad import SileroVad, VadState
 
 log = logging.getLogger(__name__)
 web = FastAPI()
+HUD = Path(__file__).with_name("hud.html").read_text(encoding="utf-8")
 
 
 def _replica_id() -> str:
@@ -182,6 +184,15 @@ class Ingress:
         # Not a model, so no backend or model ID. Concurrency is open calls.
         local = ServedBy("ingress", "", self._replica_id, concurrency=self._calls)
         return TurnTrace(self._tracer, local, turn, silence_ms)
+
+    @web.get("/", response_class=HTMLResponse)
+    async def hud(self) -> str:
+        return HUD
+
+    @web.get("/settings")
+    async def settings(self) -> dict[str, int]:
+        """What the HUD needs to explain its numbers."""
+        return {"min_silence_ms": self._cfg.vad.min_silence_ms}
 
     @web.get("/healthz")
     async def healthz(self, response: Response) -> dict[str, str]:
