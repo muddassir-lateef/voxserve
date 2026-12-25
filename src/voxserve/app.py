@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import ray
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from ray import serve
 
@@ -224,10 +223,8 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--logical-cpus", type=int, help="CPUs Ray may allocate; default: all")
     args = parser.parse_args()
     cfg = load_config(args.config)
-    ray.init(num_cpus=args.logical_cpus)
     serve.start(http_options={"host": args.host, "port": args.port})
     # Imported by name, so replicas in other environments can find the classes.
     from voxserve import app

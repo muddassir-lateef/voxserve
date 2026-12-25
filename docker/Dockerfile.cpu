@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # CPU image. The GPU image arrives in Phase 2 and runs the same code.
 #
 # There is one virtualenv per runtime because their pins conflict. Ray starts
@@ -9,17 +10,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 sox
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-# Hard links share identical packages between the environments. The uv cache must
-# stay on the same layer for that, so each step removes it at the end.
-ENV UV_LINK_MODE=hardlink UV_PYTHON_DOWNLOADS=never
+# Built to survive a slow connection: each environment is its own layer, and the
+# cache mount keeps finished downloads when a build fails and is run again.
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_HTTP_TIMEOUT=600 \
+    UV_HTTP_RETRIES=10 UV_CONCURRENT_DOWNLOADS=2
 COPY pyproject.toml uv.lock ./
-RUN set -eu; \
-    env_for() { name=$1; shift; UV_PROJECT_ENVIRONMENT=/venvs/$name \
-        uv sync --locked --no-dev --no-install-project --extra serve "$@"; }; \
-    env_for main --extra onnx --extra client; \
-    env_for asr --extra asr-transformers; \
-    env_for tts --extra tts-transformers; \
-    uv cache clean
+RUN --mount=type=cache,target=/root/.cache/uv UV_PROJECT_ENVIRONMENT=/venvs/main \
+    uv sync --locked --no-dev --no-install-project --extra serve --extra onnx --extra client
+RUN --mount=type=cache,target=/root/.cache/uv UV_PROJECT_ENVIRONMENT=/venvs/asr \
+    uv sync --locked --no-dev --no-install-project --extra serve --extra asr-transformers
+RUN --mount=type=cache,target=/root/.cache/uv UV_PROJECT_ENVIRONMENT=/venvs/tts \
+    uv sync --locked --no-dev --no-install-project --extra serve --extra tts-transformers
 
 COPY README.md LICENSE ./
 COPY src ./src

@@ -3,7 +3,7 @@
     python -m bench.stub_llm --port 9000
 
 It speaks enough of the OpenAI streaming protocol for the `openai_compatible`
-backend. Load tests and CI use it because a hosted endpoint adds rate limits,
+backend. Load tests use it because a hosted endpoint adds rate limits,
 cost and network noise. Numbers measured with it say nothing about a real LLM
 and must be labelled as stubbed.
 """

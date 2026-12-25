@@ -1,5 +1,0 @@
-# Used by CI only. The runner has fewer cores than the replicas ask for, and
-# Ray would wait for them forever. This declares more: slower, but it runs.
-services:
-  app:
-    command: python -m voxserve.app --config configs/cpu.yaml --logical-cpus 8
