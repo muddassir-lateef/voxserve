@@ -1,0 +1,13 @@
+# Swaps the hosted LLM for the local stub, for load tests:
+#   docker compose -f docker-compose.yml -f bench/compose.stub.yml up
+services:
+  app:
+    command: ["python", "-m", "voxserve.app", "--config", "configs/cpu-stub.yaml"]
+    environment:
+      LLM_BASE_URL: http://stub-llm:9000/v1
+      LLM_API_KEY: unused
+    depends_on:
+      - stub-llm
+  stub-llm:
+    image: voxserve-app
+    command: ["python", "-m", "bench.stub_llm", "--host", "0.0.0.0"]

@@ -190,9 +190,13 @@ class Ingress:
         return HUD
 
     @web.get("/settings")
-    async def settings(self) -> dict[str, int]:
-        """What the HUD needs to explain its numbers."""
-        return {"min_silence_ms": self._cfg.vad.min_silence_ms}
+    async def settings(self) -> dict[str, Any]:
+        """What is running, so that numbers can be explained. Holds no secrets:
+        endpoints and keys come from the environment."""
+        return {
+            "min_silence_ms": self._cfg.vad.min_silence_ms,
+            "config": self._cfg.model_dump(mode="json"),
+        }
 
     @web.get("/healthz")
     async def healthz(self, response: Response) -> dict[str, str]:
@@ -210,6 +214,16 @@ class Ingress:
         ):
             response.status_code = 503
         return states
+
+    @web.get("/replicas")
+    async def replicas(self) -> dict[str, int]:
+        """Running replicas per deployment, for load tests to record."""
+        status = await asyncio.to_thread(serve.status)
+        return {
+            name: deployment.replica_states.get("RUNNING", 0)
+            for app in status.applications.values()
+            for name, deployment in app.deployments.items()
+        }
 
     @web.websocket("/call")
     async def call(self, socket: WebSocket) -> None:

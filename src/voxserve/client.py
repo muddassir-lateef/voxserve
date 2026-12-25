@@ -8,7 +8,7 @@ import argparse
 import asyncio
 import json
 import wave
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -35,37 +35,48 @@ def write_wav(path: Path, pcm: bytes) -> None:
 
 
 async def call(
-    url: str, utterances: Sequence[bytes], *, interrupt_after_s: float | None, timeout_s: float
-) -> tuple[list[dict[str, Any]], bytes]:
-    """Speak each utterance after the previous reply. Returns events and reply audio.
+    url: str,
+    utterances: Sequence[bytes],
+    *,
+    interrupt_after_s: float | None,
+    timeout_s: float,
+    on_event: Callable[[dict[str, Any]], None],
+) -> bytes:
+    """Speak each utterance after the previous reply. Returns the reply audio.
 
     With `interrupt_after_s`, each later utterance starts that long after the
     reply to the previous one begins, which is a barge-in.
     """
     import websockets
 
-    events: list[dict[str, Any]] = []
     audio = bytearray()
-    reached: asyncio.Queue[str] = asyncio.Queue()
+    reached: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
     async with websockets.connect(url, max_size=None) as socket:
 
         async def receive() -> None:
-            async for message in socket:
-                if isinstance(message, bytes):
-                    audio.extend(message)
-                    continue
-                event = json.loads(message)
-                if event["type"] == "event":
-                    events.append(event)
-                    print(json.dumps(event, ensure_ascii=False), flush=True)
-                    reached.put_nowait(event["name"])
+            try:
+                async for message in socket:
+                    if isinstance(message, bytes):
+                        audio.extend(message)
+                        continue
+                    event = json.loads(message)
+                    if event["type"] == "event":
+                        on_event(event)
+                        reached.put_nowait(event)
+            finally:
+                reached.put_nowait(None)  # nothing more will come
 
         async def wait_for(*names: str) -> None:
             async with asyncio.timeout(timeout_s):
-                while (name := await reached.get()) not in names:
-                    if name == "error":
-                        raise RuntimeError(f"turn failed: {events[-1]['details']}")
+                while True:
+                    event = await reached.get()
+                    if event is None:
+                        raise ConnectionError("the server ended the call")
+                    if event["name"] in names:
+                        return
+                    if event["name"] == "error":
+                        raise RuntimeError(f"turn failed: {event['details']}")
 
         async def speak(pcm: bytes) -> None:
             # One second of silence lets the server find the end of the speech.
@@ -88,7 +99,8 @@ async def call(
                     await asyncio.sleep(interrupt_after_s)
         finally:
             receiver.cancel()
-    return events, bytes(audio)
+            await asyncio.gather(receiver, return_exceptions=True)
+    return bytes(audio)
 
 
 def main() -> None:
@@ -100,12 +112,13 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("runs/reply.wav"))
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
-    _, audio = asyncio.run(
+    audio = asyncio.run(
         call(
             args.url,
             [read_wav(f) for f in args.files],
             interrupt_after_s=args.interrupt_after,
             timeout_s=args.timeout,
+            on_event=lambda e: print(json.dumps(e, ensure_ascii=False), flush=True),
         )
     )
     write_wav(args.out, audio)

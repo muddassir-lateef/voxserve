@@ -1,7 +1,7 @@
 # CPU development stack: the Ray Serve app and a trace collector.
 #
-# Ports bind to localhost on purpose. The Ray dashboard has no authentication
-# by default and accepts job submissions, so it must never be public.
+# Ports bind to localhost on purpose. The Ray dashboard accepts job submissions,
+# so it must never be public, even though this Ray version asks for a token.
 services:
   app:
     build:

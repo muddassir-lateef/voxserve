@@ -1,0 +1,39 @@
+# cpu.yaml with the LLM replaced by bench/stub_llm.py, for load tests. The model
+# ID marks every trace and result as stubbed.
+session:
+  language: German
+  voice: Vivian
+  stream_speech: true
+
+telemetry:
+  csv_dir: runs/traces # also sent to OTEL_EXPORTER_OTLP_ENDPOINT, if set
+
+vad:
+  model_id: onnx-community/silero-vad
+  filename: onnx/model.onnx
+  revision: e71cae966052b992a7eca6b17738916ce0eca4ec
+
+# About 1.7 GB of memory, against 5 GB per replica on transformers. This export
+# cannot batch; see cpu-batching.yaml.
+asr:
+  scaling: { min_replicas: 1, max_replicas: 1, num_cpus: 2 }
+  model:
+    backend: onnx
+    model_id: OpenVoiceOS/qwen3-asr-0.6b-onnx
+    revision: 05ac7b041a8e2acbfe8ffc895664ced67a2a4c58
+    options: { precision: int8 }
+
+llm:
+  scaling: { min_replicas: 1, max_replicas: 2, num_cpus: 0.5 }
+  model:
+    backend: openai_compatible
+    model_id: stub
+    requires: [streaming, tools]
+
+tts:
+  scaling: { min_replicas: 1, max_replicas: 1, num_cpus: 3 }
+  model:
+    backend: onnx
+    model_id: iNdioNicarao/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX
+    revision: a88e93c326a641dc6b73870db065ebdfd8ee970c
+    requires: [streaming]
