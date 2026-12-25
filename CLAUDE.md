@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2 in progress: the vLLM backends, `configs/gpu.yaml`, `configs/gpu-2b.yaml` and `docker/Dockerfile.gpu` are written and tested only with a fake engine. Nothing has run on a GPU, and the image has not been built. `configs/cpu-batching.yaml` has not been run through the app either.
+**Status:** Phase 1 complete. Phase 2: the GPU image is published as `muddassirlateef/voxserve:gpu-90effdc`. In it, vLLM 0.36.0 accepts our engine settings, and the prompts and tool-call format were checked against the real tokenizers. No model has run on a GPU yet. Open: the GPU TTS returns whole sentences, so it must learn to stream before Phase 3 or it will likely miss the 800 ms target. `configs/cpu-batching.yaml` has not been run through the app either.
 
 ## Commands
 
@@ -151,4 +151,4 @@ Found while scaffolding:
 14. **Give both ASR runtimes the same prompt.** `onnx-asr` puts the language in the system prompt; transformers prefills `language German<asr_text>`. Use the transformers form, empty system turn included. vLLM's own transcription prompt omits that turn.
 15. **Pin `tokenizers<1` for the ONNX TTS environment.** Version 1.0 removed `Tokenizer.encode`, which the export's reference code uses.
 16. **Load one GPU model at a time** (`_gpu.py`). vLLM sizes its cache from the memory in use on the whole card.
-17. **The GPU image is built on a RunPod pod with kaniko** (`docker/build_on_pod.sh`), never on the laptop: the connection is too slow. Its torch needs CUDA 13, so pick a host whose driver supports that.
+17. **The GPU image is built on a RunPod pod with kaniko** (`docker/build_on_pod.sh`), never on the laptop: the connection is too slow. Its torch needs CUDA 13, so pick a host whose driver supports that. vLLM's warning that FlashInfer kernels are missing is harmless on the A5000 (Ampere), where it uses FlashAttention; on newer cards install them.
