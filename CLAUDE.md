@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2: the GPU image is published as `muddassirlateef/voxserve:gpu-90effdc`. In it, vLLM 0.36.0 accepts our engine settings, and the prompts and tool-call format were checked against the real tokenizers. No model has run on a GPU yet. The TTS streams, checked on CPU with the 1.7B model. The published image predates that; rebuild it before Phase 3. `configs/cpu-batching.yaml` has not been run through the app either.
+**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-1f9e12a`, which predates the fixes below; upload newer source to the pod or rebuild. Phase 3 has started: on 2026-12-26 `configs/gpu.yaml` ran full German calls on one A5000 (20.4 of 24.5 GB used). Those runs were short checks, not benchmarks. Open: the TTS serves one sentence at a time, so callers queue for it. `configs/gpu-2b.yaml` and `configs/cpu-batching.yaml` have not been run through the app.
 
 ## Commands
 
@@ -132,7 +132,7 @@ Warm up before measuring and say how. State hardware, model revision and exact c
 
 ## Gotchas
 
-1. **vLLM defaults to `gpu_memory_utilization=0.90`** and starves the other deployments. Set it explicitly on every vLLM instance. The brief suggests roughly 0.35 and 0.40 when both ASR and LLM use vLLM. Note that 0.40 of 24 GB is 9.6 GB, less than the 4B LLM's ~10 GB of weights, so recalculate before Phase 3.
+1. **vLLM defaults to `gpu_memory_utilization=0.90`** and starves the other deployments. Set it explicitly on every vLLM instance. `configs/gpu.yaml` gives ASR 0.26 and the 4B LLM 0.46, and all three models fit.
 2. **Ray's `num_gpus` is accounting, not enforcement.** Ray will overcommit the card and you get an OOM. The VRAM budget is ours to enforce.
 3. **Keep Qwen3.5 thinking mode off.** It causes seconds of silence before first audio. Verify it under the real serving config.
 4. **vLLM 0.36.0 supports both models, checked in its source, not yet on a card.** Its built-in realtime mode for Qwen3-ASR is useless here: it cuts audio into separate 5-second pieces. We send the growing audio again instead (`partial_every_ms`), as Qwen's own package does.
@@ -144,7 +144,7 @@ Warm up before measuring and say how. State hardware, model revision and exact c
 Found while scaffolding:
 
 9. **ASR and TTS cannot share a Python environment.** `qwen-tts` 0.1.1 pins `transformers==4.57.3`; native Qwen3-ASR (the `-hf` repos) needs `>=5.13`. Use one virtualenv per runtime, selected per deployment with Ray's `runtime_env={"py_executable": ...}`. Tested on Ray 2.61.0: batching, streaming and cancellation work across environments. Every environment needs the same Ray version.
-10. **The `qwen-tts` package does not stream audio, but our backend does.** The package's `non_streaming_mode=False` only simulates streaming text input. `tts_transformers.py` takes each frame's codes from a hook on the talker and decodes them in chunks (`_codec.py`, shared with the `onnx` backend). It calls private methods of the package, so keep `qwen-tts==0.1.1` pinned. Run single requests in parallel only without padding: batches change a position offset stored on the model, so they run alone.
+10. **The `qwen-tts` package does not stream audio, but our backend does.** The package's `non_streaming_mode=False` only simulates streaming text input. `tts_transformers.py` takes each frame's codes from a hook on the talker and decodes them in chunks (`_codec.py`, shared with the `onnx` backend). It calls private methods of the package, so keep `qwen-tts==0.1.1` pinned. Batches change a position offset stored on the model, so they run alone. The package's own loop is slower than playback even on an A5000, because it is Python-bound; `compiled: true` (`_qwen_tts_fast.py`) runs the same steps compiled, with identical codes in float32. Do not raise `max_parallel` on the GPU: threads fight over the interpreter lock and two sentences together are slower than one after the other. Serving several callers needs one batched step for all of them.
 11. **The Ray dashboard accepts jobs, so treat it as remote code execution.** Ray 2.61.0 asks for a token by default (`/api/...` answers 401); older versions had no authentication. Leave the token on, and read replica counts from the app's `/replicas` instead. Never expose port 8265 publicly. On a rented box, use an SSH tunnel.
 12. **The int8 ONNX ASR is not text-identical to the original.** On three synthetic German clips it wrote "vier sieben eins eins" where transformers and the fp32 ONNX export both wrote "4711", given the same prompt. Normalise numbers before computing WER, and report the difference.
 13. **The ONNX ASR decoder has a fixed batch size of 1.** The `onnx` ASR backend must not report batching.
@@ -152,3 +152,4 @@ Found while scaffolding:
 15. **Pin `tokenizers<1` for the ONNX TTS environment.** Version 1.0 removed `Tokenizer.encode`, which the export's reference code uses.
 16. **Load one GPU model at a time** (`_gpu.py`). vLLM sizes its cache from the memory in use on the whole card.
 17. **The GPU image is built on a RunPod pod with kaniko** (`docker/build_on_pod.sh`), never on the laptop: the connection is too slow. Its torch needs CUDA 13, so pick a host whose driver supports that. vLLM's warning that FlashInfer kernels are missing is harmless on the A5000 (Ampere), where it uses FlashAttention; on newer cards install them.
+18. **The first start on a new GPU machine takes minutes.** vLLM and torch compile kernels and cache them on that machine; the 4B LLM's engine alone took 151 s. Later starts took about 90 s for the whole app. Neither is a hang.

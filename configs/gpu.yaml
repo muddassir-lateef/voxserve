@@ -1,7 +1,6 @@
 # GPU run on one 24 GB card: the intended models.
 #
-# NOT YET RUN. The memory shares are planned from the size of the weights and must
-# be checked on the card. Ray's num_gpus only schedules; gpu_memory_utilization is
+# Run on an RTX A5000: 20.4 of 24.5 GB used. Ray's num_gpus only schedules; gpu_memory_utilization is
 # what limits a vLLM engine, and nothing limits the TTS.
 session:
   language: German
