@@ -72,6 +72,7 @@ class DeploymentConfig(_Strict):
 
 class AppConfig(_Strict):
     language: str
+    voice: str
     asr: DeploymentConfig
     llm: DeploymentConfig
     tts: DeploymentConfig

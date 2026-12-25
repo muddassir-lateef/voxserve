@@ -1,5 +1,6 @@
 # Local CPU run: smallest models, hosted LLM. Correctness, not speed.
 language: German
+voice: Vivian
 
 asr:
   python: /venvs/asr/bin/python

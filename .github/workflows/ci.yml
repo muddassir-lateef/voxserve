@@ -26,7 +26,7 @@ jobs:
           - name: typecheck
             run: uv run mypy
           - name: test-cpu
-            run: uv run pytest -m "not gpu"
+            run: uv run pytest
     env:
       UV_LOCKED: "1"
     steps:

@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 in progress. Plan approved and both spikes passed; building the backend registry.
+**Status:** Phase 1 in progress. Registry and all CPU backends done and tested against real models. Next: Silero VAD, then the Serve app.
 
 ## Commands
 
@@ -23,7 +23,8 @@ Work in phases and **stop at each boundary for review**.
 uv sync                                          # dev environment
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
-uv run pytest -m "not gpu"
+uv run pytest
+uv run pytest -m model                           # real models; run once per runtime environment
 docker compose up --build                        # Ray head + Jaeger
 ```
 
@@ -122,7 +123,7 @@ Warm up before measuring and say how. State hardware, model revision and exact c
 Found while scaffolding:
 
 9. **ASR and TTS cannot share a Python environment.** `qwen-tts` 0.1.1 pins `transformers==4.57.3`; native Qwen3-ASR (the `-hf` repos) needs `>=5.13`. Use one virtualenv per runtime, selected per deployment with Ray's `runtime_env={"py_executable": ...}`. Tested on Ray 2.61.0: batching, streaming and cancellation work across environments. Every environment needs the same Ray version.
-10. **The `qwen-tts` package does not stream audio.** Its docstrings say `non_streaming_mode=False` only simulates streaming text input. Its backend must not report streaming output unless we implement and test it. The ONNX export generates frame by frame, so real streaming is feasible there.
+10. **The `qwen-tts` package does not stream audio.** Its docstrings say `non_streaming_mode=False` only simulates streaming text input. Its backend must not report streaming output unless we implement and test it. The `onnx` TTS backend does stream: it decodes audio while later frames are still being generated.
 11. **The Ray dashboard has no authentication by default and accepts jobs.** Never expose port 8265 publicly. On a rented box, use an SSH tunnel.
 12. **The int8 ONNX ASR is not text-identical to the original.** On three synthetic German clips it wrote "vier sieben eins eins" where transformers and the fp32 ONNX export both wrote "4711", given the same prompt. Normalise numbers before computing WER, and report the difference.
 13. **The ONNX ASR decoder has a fixed batch size of 1.** The `onnx` ASR backend must not report batching.
