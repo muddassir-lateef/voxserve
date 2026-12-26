@@ -1,0 +1,108 @@
+{
+  "name": "onnx-int8-cpu",
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "model": {
+    "backend": "onnx",
+    "model_id": "OpenVoiceOS/qwen3-asr-0.6b-onnx",
+    "revision": "05ac7b041a8e2acbfe8ffc895664ced67a2a4c58",
+    "requires": [],
+    "batch": null,
+    "options": {
+      "precision": "int8",
+      "threads": 7
+    }
+  },
+  "clips": 50,
+  "speech_s": 170.6,
+  "start_s": 4.0,
+  "latency_ms": {
+    "p50": 638.4,
+    "p95": 905.8,
+    "p99": 945.5
+  },
+  "parallel": 1,
+  "speech_seconds_per_second": {
+    "clips": 4.8
+  },
+  "peak_gpu_mib": 0.0,
+  "peak_host_mib": 1750,
+  "wer": 0.1047,
+  "mistakes": [
+    {
+      "said": "Guten Tag, ich möchte wissen, wo mein Paket ist.",
+      "heard": "Kunden Tag, ich möchte wissen, wo mein Paket ist."
+    },
+    {
+      "said": "Können Sie mir sagen, wann die Lieferung ankommt?",
+      "heard": "Kennen Sie mir sagen, wann die Liefahrung ankommt."
+    },
+    {
+      "said": "Bitte geben Sie das Paket bei meiner Nachbarin ab.",
+      "heard": "Bitte geben Sie das Paket bei meiner Nappingart."
+    },
+    {
+      "said": "Auf der Karte steht, dass ich die Sendung in der Filiale abholen kann.",
+      "heard": "auf der Karte steht, dass ich die Sendung in der Filialer abholen kann."
+    },
+    {
+      "said": "Wie lange wird das Paket in der Filiale aufbewahrt?",
+      "heard": "Wie lange wird das Paketen der Filella aufbewahrt?"
+    },
+    {
+      "said": "An wen muss ich mich wegen des Schadens wenden?",
+      "heard": "Und wenn man sich um dieses Schattenwenden."
+    },
+    {
+      "said": "Ich habe die Nummer leider nicht zur Hand, einen Moment bitte.",
+      "heard": "Ich habe die Nummer leider nicht zur Hand. Ein Moment bitte."
+    },
+    {
+      "said": "Muss ich beim Abholen meinen Ausweis mitbringen?",
+      "heard": "Musik beim Abholen meinen Ausweis mitbringen."
+    },
+    {
+      "said": "Mein Mann hat eine Vollmacht, reicht das aus?",
+      "heard": "Mein Mann hat eine Vollmacht. Reicht es aus?"
+    },
+    {
+      "said": "Könnten Sie das bitte noch einmal wiederholen?",
+      "heard": "Könnten Sie das bitte nach Haimal wiederholen?"
+    },
+    {
+      "said": "Das Haus hat keinen Namen an der Klingel.",
+      "heard": "Das Haus hat keinen Namen an der Klinge."
+    },
+    {
+      "said": "Ist es möglich, die Lieferung an einen Kiosk umzuleiten?",
+      "heard": "Ist es möglich, die Leforongan einen Kiosk umzuleiten?"
+    },
+    {
+      "said": "Die Sendung wurde laut Verfolgung bereits zugestellt.",
+      "heard": "Die Sündigung wurde laut Verfolgung bereits zugestellt."
+    },
+    {
+      "said": "Vielleicht liegt das Paket noch im Lager.",
+      "heard": "Talich legt das Paket nach dem Lager."
+    },
+    {
+      "said": "Ich brauche einen Nachweis für meinen Arbeitgeber.",
+      "heard": "Ich brauche einen Nachweis für meine Arbeitgeber."
+    },
+    {
+      "said": "Dann komme ich lieber selbst vorbei.",
+      "heard": "Dan kann ich lieber selbst vorbeib."
+    },
+    {
+      "said": "Die zweite Nummer ist acht acht zwei null fünf.",
+      "heard": "Die zweite Nummer ist acht acht das zwei null fünf."
+    },
+    {
+      "said": "Früher hat das immer reibungslos funktioniert.",
+      "heard": "Früher hat es immer reibungslos funktioniert."
+    },
+    {
+      "said": "Auf Wiederhören und vielen Dank für Ihre Mühe.",
+      "heard": "Aufwiederhören und vielen Dank für Ihre Mühe."
+    }
+  ]
+}

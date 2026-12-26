@@ -1,0 +1,70 @@
+{
+  "name": "vllm-gpu-128",
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "model": {
+    "backend": "vllm",
+    "model_id": "Qwen/Qwen3-ASR-0.6B",
+    "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+    "requires": [],
+    "batch": null,
+    "options": {
+      "gpu_memory_utilization": 0.85,
+      "max_model_len": 2048,
+      "max_num_seqs": 128
+    }
+  },
+  "clips": 50,
+  "speech_s": 170.6,
+  "start_s": 26.4,
+  "latency_ms": {
+    "p50": 77.5,
+    "p95": 129.3,
+    "p99": 137.6
+  },
+  "parallel": 128,
+  "speech_seconds_per_second": {
+    "clips": 304.4,
+    "30_s_recordings": 916.9
+  },
+  "peak_gpu_mib": 22664,
+  "peak_host_mib": 3446,
+  "wer": 0.0449,
+  "mistakes": [
+    {
+      "said": "An wen muss ich mich wegen des Schadens wenden?",
+      "heard": "Und wenn muss er wegen des Schadens wenden."
+    },
+    {
+      "said": "Ich habe die Nummer leider nicht zur Hand, einen Moment bitte.",
+      "heard": "Ich habe die Nummer leider nicht zur Hand. Eine Moment bitte."
+    },
+    {
+      "said": "Muss ich beim Abholen meinen Ausweis mitbringen?",
+      "heard": "Möß ich beim Abholen meinen Ausweis mitbringen"
+    },
+    {
+      "said": "Mein Mann hat eine Vollmacht, reicht das aus?",
+      "heard": "Mein Mann hat eine Vollmacht, reicht es aus"
+    },
+    {
+      "said": "Ist es möglich, die Lieferung an einen Kiosk umzuleiten?",
+      "heard": "Ist es möglich, die Referenz an einen Kiosk umzuleiten"
+    },
+    {
+      "said": "Die Sendung wurde laut Verfolgung bereits zugestellt.",
+      "heard": "Die Sündigung wurde laut Verfolgung bereits zugestellt."
+    },
+    {
+      "said": "Wie viel kostet der Versand in die Schweiz?",
+      "heard": "Wir viel Custodiert für sonst in die Schweiz."
+    },
+    {
+      "said": "Ich brauche einen Nachweis für meinen Arbeitgeber.",
+      "heard": "Ich brauche eine Nachweis für meine Arbeitgeber."
+    },
+    {
+      "said": "Die zweite Nummer ist acht acht zwei null fünf.",
+      "heard": "Die zweite Nummer ist acht acht Dust zwei null fünf"
+    }
+  ]
+}

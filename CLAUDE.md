@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3 has started: on 2026-12-26 `configs/gpu.yaml` ran full German calls and short load tests on one A5000 (21.9 of 24.5 GB used at 10 callers). Those were checks, not benchmarks. One caller is typically under 800 ms; turns that look a parcel up are not. Open: from 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. Sweep with `configs/gpu-load.yaml`. `configs/cpu-batching.yaml` has not been run through the app.
+**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3: the full benchmark ran on one A5000 on 2026-12-26; results in `bench/results`, tables and charts in the README. One caller: simple questions about 650 ms p50, parcel lookups about 1.3 s. From 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. Not done: the demo video, a screenshot of the Ray dashboard, measured cancellation latency. The published image predates `bench/run_all.sh`. `configs/cpu-batching.yaml` has not been run through the app.
 
 ## Commands
 
@@ -105,6 +105,8 @@ Attributes on every span: `backend`, `model_id`, `replica_id`, `batch_size`, `co
 
 `bench/load.py` runs the sweep and writes `runs/load/<time>/`. Unanswered turns count as the slowest, so a percentile can be `null`. Results with `model_id: stub` used `bench/stub_llm.py`: never report them as LLM latency. `--gpu` records utilisation and memory. `bench/tts_speed.py` tests whether speech is made faster than it plays.
 
+`bench/run_all.sh` runs everything inside the GPU image (about 1 h 45 min) and skips steps whose result exists; `bench/report.py` rewrites the README tables and `docs/*.svg` from `bench/results`. Never edit those by hand.
+
 Warm up before measuring and say how. State hardware, model revision and exact config for every number. Report results that contradict expectations.
 
 ## Hard rules
@@ -155,3 +157,4 @@ Found while scaffolding:
 18. **The first start on a new GPU machine takes about 5 minutes.** vLLM and torch compile kernels and cache them on that machine; the 4B LLM's engine alone took 151 s. It is not a hang.
 19. **Limits hide in front of the model.** Ray's `max_ongoing_requests` (our default: 8) and Python's shared thread pool (5 threads in a one-CPU replica) each kept the speech batch nearly empty while the card looked busy. Before blaming the GPU, compare the batch size inside the loop with the number of callers.
 20. **Check the LLM after changing the instructions** with `bench/llm_check.py`. The 4B once announced lookups without making them and invented a status.
+21. **Never replay identical audio.** vLLM caches it: replays showed 2012 times throughput where fresh audio gave 917. `fresh()` in `bench/load.py` adds inaudible noise to every call.

@@ -25,25 +25,62 @@ The backend for each model is chosen in a config file. Each backend reports what
 ## Latency budget
 
 <!-- results:latency -->
-TODO: written by `bench/run_all.sh`.
+![Latency budget](docs/latency-budget.svg)
+
+| Stage | p50 | p95 | p99 |
+| --- | --- | --- | --- |
+| Speech recognition | 145 ms | 168 ms | 192 ms |
+| LLM, first sentence | 408 ms | 1,016 ms | 1,034 ms |
+| Speech synthesis | 223 ms | 306 ms | 332 ms |
+| **Time to first audio** | **857 ms** | **1,431 ms** | **1,456 ms** |
+| of which: Greeting and question | 646 ms | 785 ms | 857 ms |
+| of which: Parcel number, with lookup | 1,332 ms | 1,435 ms | 1,472 ms |
+
+100 turns, one call at a time, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. The stages are ranked separately, so a column does not add up. Half of the turns need a parcel lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of turn and describes neither, so read the last two rows. The clock starts when the end of speech is detected, which takes 500 ms of silence first.
+
+With live transcripts on, as in the demo (`configs/gpu.yaml`): 824 ms p50 and 1,416 ms p95 over 100 turns.
 <!-- /results -->
 
 ## Concurrency
 
 <!-- results:concurrency -->
-TODO: written by `bench/run_all.sh`.
+![Concurrency](docs/concurrency.svg)
+
+The p95 first misses 800 ms at **1 caller**, the lowest level tested.
+
+| Callers | p50 | p95 | Answered | Replies with an audible gap | GPU busy (p50) | Peak GPU memory | Replicas per model |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 857 ms | 1,431 ms | 100 of 100 | 0 of 100 | 0% | 21.4 GiB | 1 |
+| 5 | 1,088 ms | 2,489 ms | 100 of 100 | 59 of 100 | 49% | 21.3 GiB | 1 |
+| 10 | 1,828 ms | 3,890 ms | 100 of 100 | 98 of 100 | 46% | 21.6 GiB | 1 |
+| 20 | 4,609 ms | 8,850 ms | 120 of 120 | 119 of 120 | 51% | 22.1 GiB | 1 |
+| 50 | 13,844 ms | 20,654 ms | 100 of 100 | 100 of 100 | 96% | 22.5 GiB | 1 |
+| 100 | 35,065 ms | no answer | 160 of 200 | 156 of 200 | 53% | 23.4 GiB | 1 |
 <!-- /results -->
 
 ## Backend comparison
 
 <!-- results:backends -->
-TODO: written by `bench/run_all.sh`.
+| Runtime | Latency p50 / p95 | Throughput | GPU memory | Host memory | WER |
+| --- | --- | --- | --- | --- | --- |
+| `vllm`, GPU | 81 / 120 ms | 178 times (16 at once) | 6.1 GiB | 2.8 GiB | 4.5% |
+| `transformers`, GPU | 409 / 565 ms | 67 times (16 at once) | 3.5 GiB | 1.7 GiB | 5.0% |
+| `transformers`, CPU | 952 / 1,394 ms | 7 times (4 at once) | none | 4.6 GiB | 4.5% |
+| `onnx` fp32, CPU | 884 / 1,199 ms | 3 times (1 at once) | none | 4.2 GiB | 4.5% |
+| `onnx` int8, CPU | 638 / 906 ms | 5 times (1 at once) | none | 1.7 GiB | 10.5% |
+
+Qwen3-ASR-0.6B on 50 synthetic German sentences (171 s of speech), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Throughput is seconds of speech transcribed per second. vLLM reserves its GPU memory up front, as configured, so that column is a setting and not a need.
 <!-- /results -->
 
 ### Vendor claims, tested
 
 <!-- results:claims -->
-TODO: written by `bench/run_all.sh`.
+| Vendor claim | Source | Measured here |
+| --- | --- | --- |
+| 2000 times throughput at a concurrency of 128 | Qwen3-ASR-0.6B model card | 304 times on short sentences, 917 times on 30 s recordings, 128 at once |
+| End-to-end synthesis latency as low as 97 ms | Qwen3-TTS model card | First 80 ms of audio, one sentence at a time. 0.6B: 101 ms p50, 122 ms p95, but 58 of 100 sentences had a gap. 1.7B: 101 ms p50, 117 ms p95, but 32 of 100 sentences had a gap |
+
+Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz; the vendor's setup may differ. The gaps are why the application starts with 240 ms of audio instead of 80 ms.
 <!-- /results -->
 
 ## Quickstart

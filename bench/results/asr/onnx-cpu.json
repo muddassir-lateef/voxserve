@@ -1,0 +1,68 @@
+{
+  "name": "onnx-cpu",
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "model": {
+    "backend": "onnx",
+    "model_id": "OpenVoiceOS/qwen3-asr-0.6b-onnx",
+    "revision": "05ac7b041a8e2acbfe8ffc895664ced67a2a4c58",
+    "requires": [],
+    "batch": null,
+    "options": {
+      "precision": "fp32",
+      "threads": 7
+    }
+  },
+  "clips": 50,
+  "speech_s": 170.6,
+  "start_s": 6.8,
+  "latency_ms": {
+    "p50": 884.5,
+    "p95": 1198.8,
+    "p99": 1290.6
+  },
+  "parallel": 1,
+  "speech_seconds_per_second": {
+    "clips": 3.4
+  },
+  "peak_gpu_mib": 0.0,
+  "peak_host_mib": 4336,
+  "wer": 0.0449,
+  "mistakes": [
+    {
+      "said": "An wen muss ich mich wegen des Schadens wenden?",
+      "heard": "Und wenn muss er wegen des Schadens wenden."
+    },
+    {
+      "said": "Ich habe die Nummer leider nicht zur Hand, einen Moment bitte.",
+      "heard": "Ich habe die Nummer leider nicht zur Hand. Eine Moment bitte."
+    },
+    {
+      "said": "Muss ich beim Abholen meinen Ausweis mitbringen?",
+      "heard": "Möß ich beim Abholen meinen Ausweis mitbringen"
+    },
+    {
+      "said": "Mein Mann hat eine Vollmacht, reicht das aus?",
+      "heard": "Mein Mann hat eine Vollmacht, reicht es aus"
+    },
+    {
+      "said": "Die Sendung wurde laut Verfolgung bereits zugestellt.",
+      "heard": "Die Sündigung wurde laut Verfolgung bereits zugestellt."
+    },
+    {
+      "said": "Wie viel kostet der Versand in die Schweiz?",
+      "heard": "Wir viel Custodiert für sonst in die Schweiz."
+    },
+    {
+      "said": "Ich brauche einen Nachweis für meinen Arbeitgeber.",
+      "heard": "Ich brauche eine Nachweis für meine Arbeitgeber."
+    },
+    {
+      "said": "Die zweite Nummer ist acht acht zwei null fünf.",
+      "heard": "Die zweite Nummer ist acht acht Dust zwei null fünf"
+    },
+    {
+      "said": "Früher hat das immer reibungslos funktioniert.",
+      "heard": "Früher hat es immer reibungslos funktioniert."
+    }
+  ]
+}

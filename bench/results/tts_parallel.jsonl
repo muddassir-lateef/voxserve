@@ -1,0 +1,6 @@
+{"hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz", "model": {"backend": "transformers", "model_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe", "requires": ["streaming"], "batch": null, "options": {"device": "cuda", "dtype": "bfloat16", "max_parallel": 16, "compiled": true, "first_chunk_frames": 3}}}
+{"parallel": 1, "sentences": 8, "first_audio_ms": {"p50": 177, "p95": 339}, "speed_per_sentence": {"p5": 1.84, "p50": 1.95}, "speed_total": 1.99, "sentences_with_gaps": 0}
+{"parallel": 2, "sentences": 16, "first_audio_ms": {"p50": 212, "p95": 299}, "speed_per_sentence": {"p5": 1.62, "p50": 1.74}, "speed_total": 3.48, "sentences_with_gaps": 0}
+{"parallel": 4, "sentences": 32, "first_audio_ms": {"p50": 234, "p95": 377}, "speed_per_sentence": {"p5": 1.46, "p50": 1.56}, "speed_total": 5.9, "sentences_with_gaps": 1}
+{"parallel": 8, "sentences": 64, "first_audio_ms": {"p50": 321, "p95": 619}, "speed_per_sentence": {"p5": 1.05, "p50": 1.14}, "speed_total": 8.81, "sentences_with_gaps": 57}
+{"parallel": 16, "sentences": 128, "first_audio_ms": {"p50": 438, "p95": 1077}, "speed_per_sentence": {"p5": 0.77, "p50": 0.83}, "speed_total": 12.63, "sentences_with_gaps": 128}

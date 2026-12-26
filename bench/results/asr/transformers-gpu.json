@@ -1,0 +1,68 @@
+{
+  "name": "transformers-gpu",
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "model": {
+    "backend": "transformers",
+    "model_id": "Qwen/Qwen3-ASR-0.6B-hf",
+    "revision": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c",
+    "requires": [],
+    "batch": null,
+    "options": {
+      "device": "cuda",
+      "dtype": "bfloat16"
+    }
+  },
+  "clips": 50,
+  "speech_s": 170.6,
+  "start_s": 8.6,
+  "latency_ms": {
+    "p50": 409.0,
+    "p95": 565.4,
+    "p99": 631.2
+  },
+  "parallel": 16,
+  "speech_seconds_per_second": {
+    "clips": 66.8
+  },
+  "peak_gpu_mib": 3588,
+  "peak_host_mib": 1769,
+  "wer": 0.0499,
+  "mistakes": [
+    {
+      "said": "An wen muss ich mich wegen des Schadens wenden?",
+      "heard": "Und wenn muss er wegen des Schadens werden"
+    },
+    {
+      "said": "Ich habe die Nummer leider nicht zur Hand, einen Moment bitte.",
+      "heard": "Ich habe die Nummer leider nicht zur Hand. Eine Minute bitte."
+    },
+    {
+      "said": "Muss ich beim Abholen meinen Ausweis mitbringen?",
+      "heard": "Möß ich beim Abholen meinen Ausweis mitbringen"
+    },
+    {
+      "said": "Mein Mann hat eine Vollmacht, reicht das aus?",
+      "heard": "Mein Mann hat eine Vollmacht. Reicht es aus?"
+    },
+    {
+      "said": "Ist es möglich, die Lieferung an einen Kiosk umzuleiten?",
+      "heard": "Ist es möglich, die Referenz an einen Kiosk umzuleiten"
+    },
+    {
+      "said": "Die Sendung wurde laut Verfolgung bereits zugestellt.",
+      "heard": "Die Sündigung wurde laut Verfolgung bereits zugestellt."
+    },
+    {
+      "said": "Wie viel kostet der Versand in die Schweiz?",
+      "heard": "Wir viel Custodiert für sonst in die Schweiz."
+    },
+    {
+      "said": "Ich brauche einen Nachweis für meinen Arbeitgeber.",
+      "heard": "Ich brauche eine Nachweis für meine Arbeitgeber."
+    },
+    {
+      "said": "Die zweite Nummer ist acht acht zwei null fünf.",
+      "heard": "Die zweite Nummer ist acht acht Dust zwei null fünf."
+    }
+  ]
+}

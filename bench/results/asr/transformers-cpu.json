@@ -1,0 +1,69 @@
+{
+  "name": "transformers-cpu",
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "model": {
+    "backend": "transformers",
+    "model_id": "Qwen/Qwen3-ASR-0.6B-hf",
+    "revision": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c",
+    "requires": [],
+    "batch": null,
+    "options": {
+      "device": "cpu",
+      "dtype": "float32",
+      "threads": 7
+    }
+  },
+  "clips": 50,
+  "speech_s": 170.6,
+  "start_s": 8.1,
+  "latency_ms": {
+    "p50": 952.3,
+    "p95": 1394.3,
+    "p99": 1454.0
+  },
+  "parallel": 4,
+  "speech_seconds_per_second": {
+    "clips": 6.6
+  },
+  "peak_gpu_mib": 212,
+  "peak_host_mib": 4687,
+  "wer": 0.0449,
+  "mistakes": [
+    {
+      "said": "An wen muss ich mich wegen des Schadens wenden?",
+      "heard": "Und wenn muss er wegen des Schadens wenden."
+    },
+    {
+      "said": "Ich habe die Nummer leider nicht zur Hand, einen Moment bitte.",
+      "heard": "Ich habe die Nummer leider nicht zur Hand. Eine Moment bitte."
+    },
+    {
+      "said": "Muss ich beim Abholen meinen Ausweis mitbringen?",
+      "heard": "Möß ich beim Abholen meinen Ausweis mitbringen"
+    },
+    {
+      "said": "Mein Mann hat eine Vollmacht, reicht das aus?",
+      "heard": "Mein Mann hat eine Vollmacht, reicht es aus"
+    },
+    {
+      "said": "Die Sendung wurde laut Verfolgung bereits zugestellt.",
+      "heard": "Die Sündigung wurde laut Verfolgung bereits zugestellt."
+    },
+    {
+      "said": "Wie viel kostet der Versand in die Schweiz?",
+      "heard": "Wir viel Custodiert für sonst in die Schweiz."
+    },
+    {
+      "said": "Ich brauche einen Nachweis für meinen Arbeitgeber.",
+      "heard": "Ich brauche eine Nachweis für meine Arbeitgeber."
+    },
+    {
+      "said": "Die zweite Nummer ist acht acht zwei null fünf.",
+      "heard": "Die zweite Nummer ist acht acht Dust zwei null fünf"
+    },
+    {
+      "said": "Früher hat das immer reibungslos funktioniert.",
+      "heard": "Früher hat es immer reibungslos funktioniert."
+    }
+  ]
+}
