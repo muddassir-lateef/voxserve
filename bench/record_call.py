@@ -12,6 +12,7 @@ sound track is mixed from that log, so gaps and delays stay as they happened.
 import argparse
 import asyncio
 import base64
+import bisect
 import json
 import subprocess
 import time
@@ -206,24 +207,36 @@ async def record(
     print(f"{seconds:.1f} s, {len(times)} frames, audio clock drift at most {drift:.0f} ms")
 
 
+FPS = 30
+
+
+def frame_at(times: list[float], count: int) -> list[int]:
+    """Which frame is on screen at each tick of the video: the last one taken by then.
+
+    Picking per tick cannot drift. Giving each frame a duration does, because
+    video tools round every one of them.
+    """
+    return [max(0, bisect.bisect_right(times, tick / FPS) - 1) for tick in range(count)]
+
+
 def encode(out: Path, times: list[float], began: float, seconds: float) -> None:
-    """Join the frames, each shown until the next one, at a constant 30 per second."""
     import imageio_ffmpeg
 
-    shown = [max(0.0, t - began) for t in times]
-    shown[0] = 0.0
-    lines = ["ffconcat version 1.0"]
-    for i, at in enumerate(shown):
-        until = shown[i + 1] if i + 1 < len(shown) else seconds
-        lines += [f"file frames/{i:06d}.jpg", f"duration {max(0.0, until - at):.6f}"]
-    lines.append(f"file frames/{len(shown) - 1:06d}.jpg")
-    (out / "frames.txt").write_text("\n".join(lines), "utf-8")
-    inputs = ["-f", "concat", "-i", str(out / "frames.txt"), "-i", str(out / "call.wav")]
-    picture = ["-r", "30", "-vf", f"scale={SIZE['width']}:{SIZE['height']}", "-c:v", "libx264"]
-    quality = ["-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
-    end = ["-t", f"{seconds:.3f}", str(out / "call.mp4")]
     ffmpeg = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error"]
-    subprocess.run([*ffmpeg, *inputs, *picture, *quality, *end], check=True)
+    inputs = ["-f", "image2pipe", "-c:v", "mjpeg", "-r", str(FPS), "-i", "-"]
+    inputs += ["-i", str(out / "call.wav")]
+    # JPEG uses other colour coefficients than HD video. Convert, and say so in the file.
+    colour = "scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709"
+    tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+    picture = ["-vf", f"{colour},format=yuv420p", "-c:v", "libx264", "-crf", "16", *tags]
+    sound = ["-c:a", "aac", "-b:a", "192k", str(out / "call.mp4")]
+    process = subprocess.Popen([*ffmpeg, *inputs, *picture, *sound], stdin=subprocess.PIPE)
+    assert process.stdin
+    for index in frame_at([t - began for t in times], round(seconds * FPS)):
+        process.stdin.write((out / f"frames/{index:06d}.jpg").read_bytes())
+    process.stdin.close()
+    if process.wait():
+        raise RuntimeError("ffmpeg failed")
 
 
 if __name__ == "__main__":
