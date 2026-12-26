@@ -178,8 +178,8 @@ def concurrency_chart(levels: Sequence[dict[str, Any]]) -> str:
         )
         x, y, value = points[-1]
         if len(points) < len(found):  # stopped early: say why, clear of the other line
-            body.append(text(x, y - 29, f"{name}, {seconds(value)}", anchor="middle", fill=INK))
-            body.append(text(x, y - 14, "beyond here, too many got no answer", anchor="middle"))
+            body.append(text(x, y - 29, f"{name}, {seconds(value)}", anchor="end", fill=INK))
+            body.append(text(x, y - 14, "beyond here, too many got no answer", anchor="end"))
             continue
         offset = -8 if p == "p95" else 16
         body.append(text(x + 10, y + offset, name, fill=INK))
