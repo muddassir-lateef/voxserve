@@ -18,16 +18,18 @@ import math
 import platform
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from voxserve.client import call, read_wav
+from voxserve.client import RATE_OUT, call, read_wav
 
 TARGET_MS = 800
+AUDIBLE_MS = 100
+"""Shorter gaps than this are counted as natural."""
 STAGES = ("asr_ms", "llm_ms", "tts_ms", "first_audio_ms")
 """Recognition; LLM to its first sentence; synthesis to first audio; their sum."""
 
@@ -42,6 +44,27 @@ class Turn:
     llm_ms: float = math.inf
     tts_ms: float = math.inf
     first_audio_ms: float = math.inf
+    silence_ms: float = 0
+    """Total silence inside the reply, because speech arrived late."""
+
+
+class Playback:
+    """Plays a call's audio on paper, to find where the caller would hear nothing."""
+
+    def __init__(self) -> None:
+        self.silence_ms: dict[int, float] = {}
+        self._turn = 0
+        self._until: float | None = None
+
+    def event(self, event: dict[str, Any]) -> None:
+        if event["name"] == "vad.speech_end":
+            self._turn, self._until = event["turn"], None
+
+    def audio(self, pcm: bytes, now: float) -> None:
+        if self._until is not None and now > self._until:
+            late_ms = (now - self._until) * 1000
+            self.silence_ms[self._turn] = self.silence_ms.get(self._turn, 0) + late_ms
+        self._until = max(now, self._until or now) + len(pcm) / 2 / RATE_OUT
 
 
 def percentile(values: Sequence[float], p: float) -> float:
@@ -50,7 +73,12 @@ def percentile(values: Sequence[float], p: float) -> float:
 
 
 def turns_of(
-    events: Sequence[dict[str, Any]], calls: int, call: int, expected: int, failure: str | None
+    events: Sequence[dict[str, Any]],
+    calls: int,
+    call: int,
+    expected: int,
+    failure: str | None,
+    silence_ms: Mapping[int, float] | None = None,
 ) -> list[Turn]:
     """One row per utterance, including those that were never answered."""
     marks: dict[int, dict[str, float]] = {}
@@ -58,16 +86,18 @@ def turns_of(
         # `reply` repeats per sentence. The first one is what synthesis waits for.
         marks.setdefault(event["turn"], {}).setdefault(event["name"], event["ms"])
     # A resumed turn is the same utterance, continued in the next turn.
-    kept = [m for m in marks.values() if "vad.speech_end" in m and "turn.resumed" not in m]
+    kept = [
+        (turn, m) for turn, m in marks.items() if "vad.speech_end" in m and "turn.resumed" not in m
+    ]
     rows = []
     for number in range(1, expected + 1):
-        seen = kept[number - 1] if number <= len(kept) else {}
+        turn, seen = kept[number - 1] if number <= len(kept) else (0, {})
         if "playback.start" in seen:
             asr, sentence, audio = seen["asr.final"], seen["reply"], seen["playback.start"]
             outcome = "complete" if "turn.complete" in seen else failure or "incomplete"
-            rows.append(
-                Turn(calls, call, number, outcome, asr, sentence - asr, audio - sentence, audio)
-            )
+            stages = (asr, sentence - asr, audio - sentence, audio)
+            silence = (silence_ms or {}).get(turn, 0)
+            rows.append(Turn(calls, call, number, outcome, *stages, silence))
         else:
             rows.append(Turn(calls, call, number, failure or "unanswered"))
     return rows
@@ -79,6 +109,8 @@ def summarise(turns: Sequence[Turn]) -> dict[str, Any]:
         "turns": len(turns),
         "answered": sum(math.isfinite(t.first_audio_ms) for t in turns),
         "outcomes": dict(Counter(t.outcome for t in turns)),
+        "replies_with_silence": sum(t.silence_ms > AUDIBLE_MS for t in turns),
+        "silence_ms_p95": round(percentile([t.silence_ms for t in turns], 95), 1),
     }
     for stage in STAGES:
         values = [getattr(t, stage) for t in turns]
@@ -104,11 +136,24 @@ async def one_call(
     await asyncio.sleep(delay_s)
     events: list[dict[str, Any]] = []
     failure = None
+    playback = Playback()
+
+    def on_event(event: dict[str, Any]) -> None:
+        events.append(event)
+        playback.event(event)
+
     try:
-        await call(url, audio, interrupt_after_s=None, timeout_s=timeout_s, on_event=events.append)
+        await call(
+            url,
+            audio,
+            interrupt_after_s=None,
+            timeout_s=timeout_s,
+            on_event=on_event,
+            on_audio=lambda pcm: playback.audio(pcm, time.perf_counter()),
+        )
     except Exception as exc:  # a failed call is a result, not a reason to stop
         failure = type(exc).__name__
-    return turns_of(events, calls, number, len(audio), failure)
+    return turns_of(events, calls, number, len(audio), failure, playback.silence_ms)
 
 
 async def get(host: str, path: str) -> Any:

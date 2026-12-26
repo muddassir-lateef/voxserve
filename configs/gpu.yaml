@@ -38,7 +38,7 @@ llm: # 9.3 GB of weights
 
 tts: # 4.5 GB of weights
   python: /venvs/tts/bin/python
-  scaling: { num_cpus: 1, num_gpus: 0.25 }
+  scaling: { num_cpus: 1, num_gpus: 0.25, max_ongoing_requests: 128 }
   model:
     backend: transformers
     model_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice

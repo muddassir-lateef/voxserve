@@ -41,6 +41,7 @@ async def call(
     interrupt_after_s: float | None,
     timeout_s: float,
     on_event: Callable[[dict[str, Any]], None],
+    on_audio: Callable[[bytes], None] | None = None,
 ) -> bytes:
     """Speak each utterance after the previous reply. Returns the reply audio.
 
@@ -59,6 +60,8 @@ async def call(
                 async for message in socket:
                     if isinstance(message, bytes):
                         audio.extend(message)
+                        if on_audio:
+                            on_audio(message)
                         continue
                     event = json.loads(message)
                     if event["type"] == "event":

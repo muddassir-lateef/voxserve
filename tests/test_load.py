@@ -4,7 +4,7 @@ from typing import Any
 
 import yaml
 
-from bench.load import Turn, first_over_target, percentile, summarise, turns_of
+from bench.load import Playback, Turn, first_over_target, percentile, summarise, turns_of
 from voxserve.config import load_config
 
 CONFIGS = Path(__file__).parents[1] / "configs"
@@ -66,3 +66,15 @@ def test_the_stub_config_differs_from_the_real_one_only_in_the_llm() -> None:
     assert load_config(CONFIGS / "cpu-stub.yaml").llm.model.model_id == "stub"
     del real["llm"]["model"], stub["llm"]["model"]
     assert real == stub
+
+
+def test_playback_finds_the_silence_a_caller_would_hear() -> None:
+    second = bytes(24_000 * 2)
+    playback = Playback()
+    playback.event({"name": "vad.speech_end", "turn": 1})
+    playback.audio(second, 10.0)
+    playback.audio(second, 10.5)  # early: plays until 12.0
+    playback.audio(second, 12.25)  # 250 ms late
+    playback.event({"name": "vad.speech_end", "turn": 2})
+    playback.audio(second, 60.0)  # the caller's own turn is not a gap
+    assert playback.silence_ms == {1: 250.0}

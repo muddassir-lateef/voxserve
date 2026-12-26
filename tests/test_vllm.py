@@ -236,3 +236,10 @@ def test_loop_thread_waits_for_cleanup_when_closed() -> None:
     asyncio.run(scenario())
     assert log[:2] == ["aborted", "closed"]
     loop.close()
+
+
+@pytest.mark.parametrize("name", ["gpu.yaml", "gpu-2b.yaml"])
+def test_ray_lets_enough_sentences_through_to_fill_the_tts(name: str) -> None:
+    """Ray queues requests above its own limit, so the batch would never fill."""
+    tts = load_config(CONFIGS / name).tts
+    assert tts.scaling.max_ongoing_requests >= tts.model.options["max_parallel"]
