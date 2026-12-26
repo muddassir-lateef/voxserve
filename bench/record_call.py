@@ -1,6 +1,7 @@
 """Record a scripted call on the live latency page: the picture and both voices.
 
-    python -m bench.record_call --clips runs/caller --out runs/video
+    python -m bench.record_call --clips runs/caller --out runs/video/german
+    python -m bench.record_call --clips runs/caller-en --language English --out runs/video/english
 
 Needs `pip install playwright imageio-ffmpeg`, a Chromium, and the running app.
 The page runs unmodified, except that its microphone is a stream this script
@@ -17,14 +18,14 @@ import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
 from voxserve.client import read_wav
 
 RATE = 48_000
-SIZE = {"width": 1920, "height": 960}  # leaves a 120-pixel strip for subtitles in 1080p
+SIZE = {"width": 1920, "height": 980}  # leaves a 100-pixel strip for subtitles in 1080p
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +135,14 @@ async def play(page: Any, clips: Path) -> None:
             await asyncio.sleep(0.9)  # a caller thinks before answering
 
 
-async def record(url: str, clips: Path, out: Path, chrome: str | None) -> None:
+async def record(
+    url: str,
+    clips: Path,
+    out: Path,
+    chrome: str | None,
+    language: str,
+    scheme: Literal["light", "dark"],
+) -> None:
     from playwright.async_api import async_playwright
 
     frames = out / "frames"
@@ -145,11 +153,10 @@ async def record(url: str, clips: Path, out: Path, chrome: str | None) -> None:
             executable_path=chrome,
             args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"],
         )
-        page = await browser.new_page(viewport=SIZE, color_scheme="light")
+        page = await browser.new_page(viewport=SIZE, color_scheme=scheme)
         await page.add_init_script(INJECTED)
         await page.goto(url)
-        # Enlarged for a video, and short enough that nothing scrolls out of view.
-        await page.add_style_tag(content="body { zoom: 1.25; } #talk { max-height: 560px; }")
+        await page.locator("#languages label", has_text=language).click()
         cdp = await page.context.new_cdp_session(page)
 
         def on_frame(frame: dict[str, Any]) -> None:
@@ -225,5 +232,7 @@ if __name__ == "__main__":
     parser.add_argument("--clips", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--chrome", help="browser to use instead of Playwright's own")
+    parser.add_argument("--language", default="German")
+    parser.add_argument("--scheme", choices=["light", "dark"], default="dark")
     args = parser.parse_args()
-    asyncio.run(record(args.url, args.clips, args.out, args.chrome))
+    asyncio.run(record(args.url, args.clips, args.out, args.chrome, args.language, args.scheme))

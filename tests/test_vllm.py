@@ -20,7 +20,7 @@ from voxserve.backends.llm_vllm import ToolCallParser, template_messages
 from voxserve.backends.registry import BoundBackend
 from voxserve.backends.types import AsrRequest, Leg, LlmRequest, ToolCall
 from voxserve.config import ModelConfig, load_config
-from voxserve.demo import PARCEL_STATUS
+from voxserve.demo import SCENARIOS
 
 CONFIGS = Path(__file__).parents[1] / "configs"
 CALL = (
@@ -29,7 +29,9 @@ CALL = (
 )
 
 
-def parse(text: str, size: int, tools: Any = PARCEL_STATUS.schemas) -> tuple[str, list[ToolCall]]:
+def parse(
+    text: str, size: int, tools: Any = SCENARIOS["German"].schemas
+) -> tuple[str, list[ToolCall]]:
     """Feed `text` in pieces of `size` characters."""
     parser, said, calls = ToolCallParser(tools), "", list[ToolCall]()
     for i in range(0, len(text), size):
@@ -132,7 +134,7 @@ def started(leg: Leg, monkeypatch: pytest.MonkeyPatch) -> BoundBackend[Any, Any]
 
 AUDIO = np.zeros(1600, dtype=np.float32)
 SPOKEN = AsrRequest(AUDIO, 16_000, "German")
-ASKED = LlmRequest(({"role": "user", "content": "Hallo"},), PARCEL_STATUS.schemas)
+ASKED = LlmRequest(({"role": "user", "content": "Hallo"},), SCENARIOS["German"].schemas)
 
 
 def test_both_backends_keep_the_contract(monkeypatch: pytest.MonkeyPatch) -> None:

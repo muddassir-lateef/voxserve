@@ -29,7 +29,7 @@ from voxserve.backends.types import (
     TtsRequest,
 )
 from voxserve.config import AppConfig, DeploymentConfig, ModelConfig, VadConfig, load_config
-from voxserve.demo import PARCEL_STATUS
+from voxserve.demo import SCENARIOS
 from voxserve.session import CallSession
 from voxserve.telemetry import Carrier, ReplicaMeter, Served, ServedBy, TurnTrace, configure
 from voxserve.vad import SileroVad, VadState
@@ -195,6 +195,7 @@ class Ingress:
         endpoints and keys come from the environment."""
         return {
             "min_silence_ms": self._cfg.vad.min_silence_ms,
+            "languages": list(SCENARIOS),
             "config": self._cfg.model_dump(mode="json"),
         }
 
@@ -226,14 +227,21 @@ class Ingress:
         }
 
     @web.websocket("/call")
-    async def call(self, socket: WebSocket) -> None:
-        """Audio in is 16 kHz, audio out is 24 kHz; both are mono 16-bit PCM."""
+    async def call(self, socket: WebSocket, language: str | None = None) -> None:
+        """Audio in is 16 kHz, audio out is 24 kHz; both are mono 16-bit PCM.
+
+        `?language=English` picks the language; the default is in the config.
+        """
         await socket.accept()
+        language = language or self._cfg.session.language
+        if language not in SCENARIOS:
+            await socket.close(1008, f"unknown language, use one of: {', '.join(SCENARIOS)}")
+            return
         session = CallSession(
             self._models,
             WebSocketCaller(socket),
-            PARCEL_STATUS,
-            self._cfg.session,
+            SCENARIOS[language],
+            self._cfg.session.model_copy(update={"language": language}),
             self._cfg.vad,
             self._new_trace,
         )
@@ -273,6 +281,8 @@ def _options(cfg: DeploymentConfig) -> dict[str, Any]:
 
 def build(cfg: AppConfig) -> Any:
     """Check every backend against the config, then compose the application."""
+    if cfg.session.language not in SCENARIOS:
+        raise ValueError(f"no demo scenario in {cfg.session.language!r}")
     registry = default_registry()
     for leg, part in ((Leg.ASR, cfg.asr), (Leg.LLM, cfg.llm), (Leg.TTS, cfg.tts)):
         registry.create(leg, part.model)

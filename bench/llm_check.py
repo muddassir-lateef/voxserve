@@ -1,8 +1,8 @@
 """Does the LLM call the tool when it should, and answer properly? Without Ray.
 
-    python -m bench.llm_check --config configs/gpu.yaml --repeats 5
+    python -m bench.llm_check --config configs/gpu.yaml --repeats 5 --language English
 
-Checks the tool call and key words only. Read the printed replies to judge the German.
+Checks the tool call and key words only. Read the printed replies to judge the wording.
 """
 
 import argparse
@@ -18,7 +18,7 @@ from bench.load import percentile
 from voxserve.backends.builtin import default_registry
 from voxserve.backends.types import Leg, LlmRequest, ToolCall
 from voxserve.config import load_config
-from voxserve.demo import PARCEL_STATUS, lookup_parcel
+from voxserve.demo import SCENARIOS, Scenario
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +30,7 @@ class Case:
     """The spoken reply must contain one of these."""
 
 
-CASES = (
+GERMAN = (
     Case("Guten Tag, ich möchte wissen, wo mein Paket ist.", None, ("nummer",)),
     Case("Wann kommt meine Lieferung?", None, ("nummer",)),
     Case("Die Sendungsnummer lautet 4711.", "4711", ("14",)),
@@ -42,15 +42,28 @@ CASES = (
     Case("Können Sie mein Paket an eine andere Adresse umleiten?", None, ("kundenservice",)),
     Case("Erzählen Sie mir einen Witz.", None, ("sendung", "paket", "leider")),
 )
+ENGLISH = (
+    Case("Hello, I would like to know where my parcel is.", None, ("number",)),
+    Case("When will my delivery arrive?", None, ("number",)),
+    Case("The tracking number is 4711.", "4711", ("two",)),
+    Case("The tracking number is four seven one one.", "4711", ("two",)),
+    Case("Yes, it is four, seven, one, two.", "4712", ("tomorrow",)),
+    Case("Where is parcel 4 7 1 3?", "4713", ("neighbour", "delivered")),
+    Case("My number is nine nine nine nine.", "9999", ("number", "not")),
+    Case("What will the weather be like tomorrow?", None, ("parcel", "sorry", "weather")),
+    Case("Can you redirect my parcel to another address?", None, ("customer service",)),
+    Case("Tell me a joke.", None, ("parcel", "sorry")),
+)
+CASES = {"German": GERMAN, "English": ENGLISH}
 
 
-async def reply(backend: Any, said: str) -> tuple[str, list[ToolCall], float]:
+async def reply(backend: Any, scenario: Scenario, said: str) -> tuple[str, list[ToolCall], float]:
     messages: list[Mapping[str, Any]] = [
-        {"role": "system", "content": PARCEL_STATUS.system_prompt},
+        {"role": "system", "content": scenario.system_prompt},
         {"role": "user", "content": said},
     ]
     began, first_ms, text, made = time.perf_counter(), 0.0, "", list[ToolCall]()
-    for tools in (PARCEL_STATUS.schemas, ()):
+    for tools in (scenario.schemas, ()):
         part, calls = "", list[ToolCall]()
         async for chunk in backend.infer(LlmRequest(tuple(messages), tools)):
             first_ms = first_ms or (time.perf_counter() - began) * 1000
@@ -75,7 +88,7 @@ async def reply(backend: Any, said: str) -> tuple[str, list[ToolCall], float]:
             }
         )
         for c in calls:
-            result = await lookup_parcel(c.arguments)
+            result = await scenario.tools[c.name](c.arguments)
             messages.append({"role": "tool", "tool_call_id": c.id, "content": result})
     return text, made, first_ms
 
@@ -92,15 +105,16 @@ async def run(args: argparse.Namespace) -> None:
     backend.start()
     print(json.dumps(model.model_dump(mode="json")))
     good, first = 0, list[float]()
-    for case in CASES:
-        answers = [await reply(backend, case.said) for _ in range(args.repeats)]
+    scenario, cases = SCENARIOS[args.language], CASES[args.language]
+    for case in cases:
+        answers = [await reply(backend, scenario, case.said) for _ in range(args.repeats)]
         ok = [passed(case, text, calls) for text, calls, _ in answers]
         good += sum(ok)
         first += [ms for _, _, ms in answers]
         print(f"{sum(ok)}/{len(ok)} {case.said}")
         for text, calls, _ in {a[0]: a for a in answers}.values():
             print("     ", [dict(c.arguments) for c in calls], text)
-    total = len(CASES) * args.repeats
+    total = len(cases) * args.repeats
     print(
         json.dumps(
             {
@@ -117,6 +131,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--language", choices=CASES, default="German")
     asyncio.run(run(parser.parse_args()))
 
 

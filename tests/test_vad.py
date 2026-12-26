@@ -38,7 +38,19 @@ def test_does_not_flicker_near_the_threshold() -> None:
 )
 def test_sentences_do_not_depend_on_chunking(text: str, expected: list[str]) -> None:
     for size in (1, 3, len(text) or 1):
-        splitter = SentenceSplitter()
+        splitter = SentenceSplitter("German")
         parts = [text[i : i + size] for i in range(0, len(text), size)]
         done = [s for part in parts for s in splitter.push(part)]
         assert done + splitter.flush() == expected
+
+
+def test_english_sentences() -> None:
+    splitter = SentenceSplitter("English")
+    text = "Ask Mr. Smith at no. 12. It comes by 4 p.m. Goodbye."
+    # "12." ends a sentence in English, but would be an ordinal in German.
+    assert splitter.push(text) + splitter.flush() == [
+        "Ask Mr. Smith at no.",
+        "12.",
+        "It comes by 4 p.m.",
+        "Goodbye.",
+    ]

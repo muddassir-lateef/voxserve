@@ -1,6 +1,6 @@
 # voxserve
 
-A real-time German voice agent whose ASR, LLM and TTS models are self-hosted behind one Ray Serve application. Every millisecond of a turn is attributable to a stage, and concurrency behaviour is measured. It is a benchmark and demo repository, not a product.
+A real-time voice agent in German and English whose ASR, LLM and TTS models are self-hosted behind one Ray Serve application. Every millisecond of a turn is attributable to a stage, and concurrency behaviour is measured. It is a benchmark and demo repository, not a product.
 
 **What it proves:** multi-backend serving, Ray Serve orchestration, instrumentation and measurement. The voice layer is only the delivery vehicle, so weight effort accordingly.
 
@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3: the full benchmark ran on one A5000 on 2026-12-26; results in `bench/results`, tables and charts in the README. One caller: simple questions about 650 ms p50, parcel lookups about 1.3 s. From 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. After an interruption the TTS stops within about 52 ms p50 and the LLM within 6 ms (`bench/cancel.py`). Not done: linking the demo video, which `bench/record_call.py` records. The published image predates `bench/run_all.sh`. `configs/cpu-batching.yaml` has not been run through the app.
+**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3: the full benchmark ran on one A5000 on 2026-12-26; results in `bench/results`, tables and charts in the README. One caller: simple questions about 650 ms p50, parcel lookups about 1.3 s. From 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. After an interruption the TTS stops within about 52 ms p50 and the LLM within 6 ms (`bench/cancel.py`). Not done: the demo video in both languages, which `bench/record_call.py` records, and any measurement in English (`demo_en` in `bench/run_all.sh`). The published image predates `bench/run_all.sh`. `configs/cpu-batching.yaml` has not been run through the app.
 
 ## Commands
 
@@ -43,7 +43,7 @@ Run Ray only in Docker. Lint, types and unit tests may run natively.
 - Development machine: 6 cores, 31 GB RAM, Windows 11, Docker Desktop on WSL2. Treat its GPU as unavailable.
 - Benchmark hardware: one rented RTX A5000, 24 GB.
 - In local development the LLM is not self-hosted. It uses a free hosted OpenAI-compatible endpoint, which the registry makes a config change.
-- The demo is in German. Licence is MIT.
+- The demo is in German and English, chosen per call (`/call?language=English`, default in the config). Licence is MIT.
 
 ## Architecture
 
@@ -76,8 +76,8 @@ The same model served by different runtimes, chosen by config with no code chang
 - `session.py`: one call's conversation logic. It does not import Ray, so it is tested with fakes.
 - `app.py`: Ray Serve deployments and the WebSocket ingress. The only module that imports Ray.
 - `telemetry.py`: spans, the CSV exporter, and `Served`, which carries who did the work.
-- `hud.html`: the live latency page. One file, no build step, served at `/`.
-- `vad.py`, `sentences.py`, `demo.py` (German scenario and tool), `client.py`.
+- `hud.html`: the live latency page. One file, no build step, served at `/`. It must fit 1920x980 without scrolling, because the demo video records it at that size.
+- `vad.py`, `sentences.py`, `demo.py` (the scenario and tool, one per language in `SCENARIOS`), `client.py`.
 
 ### Barge-in
 

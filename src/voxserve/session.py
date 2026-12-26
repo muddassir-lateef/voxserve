@@ -180,6 +180,7 @@ class CallSession:
         self._trace = trace = self._new_trace(self._turn_id, self._silence_ms)
         assert self._vad_by
         trace.speech_end(self._vad_by)
+        trace.set("language", self._cfg.language)
         # Say when partials are off, rather than leaving a gap to guess about.
         trace.set("first_partial_supported", self._cfg.partial_every_ms is not None)
         if self._first_partial:
@@ -242,7 +243,7 @@ class CallSession:
 
     async def _think(self, sentences: _Sentences, trace: TurnTrace) -> None:
         began, by = time.time_ns(), None
-        splitter = SentenceSplitter()
+        splitter = SentenceSplitter(self._cfg.language)
         system = {"role": "system", "content": self._scenario.system_prompt}
         messages = [system, *self._history]
         first = True
@@ -277,7 +278,7 @@ class CallSession:
     async def _run_tool(self, call: ToolCall) -> Mapping[str, Any]:
         tool = self._scenario.tools.get(call.name)
         if tool is None:
-            result = json.dumps({"fehler": f"unbekannte Funktion {call.name}"})
+            result = json.dumps({"error": f"unknown function {call.name}"})
         else:
             result = await tool(call.arguments)
         await self._event("tool", name=call.name, arguments=dict(call.arguments), result=result)

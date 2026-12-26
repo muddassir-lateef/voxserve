@@ -49,13 +49,14 @@ start_app() {
     return 1
 }
 
-load() { # load <name> <config> <levels>
+load() { # load <name> <config> <levels> [language] [recordings]
     if [[ -e $out/$1/summary.json ]]; then echo "have $1"; return; fi
     echo "$(date +%T) $1"
     start_app "$2"
     rm -rf "${work:?}/$1"
     "$venvs/main/bin/python" -m bench.load --gpu --hardware "$HARDWARE" --levels "$3" \
-        --min-turns 100 --out "$work/$1" runs/caller/1_where.wav runs/caller/2_number.wav
+        --language "${4:-German}" --min-turns 100 --out "$work/$1" \
+        "${5:-runs/caller}"/1_where.wav "${5:-runs/caller}"/2_number.wav
     stop_app
     mkdir -p "$out/$1"
     cp "$work/$1"/*/{summary.json,turns.csv} "$out/$1/"
@@ -64,6 +65,8 @@ load() { # load <name> <config> <levels>
 # Test audio, spoken by the TTS model.
 [[ -e runs/caller/7_goodbye.wav ]] ||
     "$venvs/tts/bin/python" -m bench.make_audio --config configs/gpu.yaml --out runs/caller
+[[ -e runs/caller-en/7_goodbye.wav ]] || "$venvs/tts/bin/python" -m bench.make_audio \
+    --config configs/gpu.yaml --language English --out runs/caller-en
 [[ -e runs/corpus/corpus.json ]] ||
     "$venvs/tts/bin/python" -m bench.make_corpus --config configs/gpu.yaml --out runs/corpus
 
@@ -100,6 +103,7 @@ speed tts_claim_0.6b.jsonl --parallel 1 --rounds 100 --first-chunk-frames 1 \
 # The whole application: the sweep, and the demo config with live transcripts.
 load sweep configs/gpu-load.yaml 1,5,10,20,50,100
 load demo configs/gpu.yaml 1
+load demo_en configs/gpu.yaml 1 English runs/caller-en
 
 # How fast the models stop when the caller interrupts.
 if [[ -e $out/cancel.json ]]; then echo "have cancel.json"; else

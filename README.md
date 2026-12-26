@@ -1,6 +1,6 @@
 # voxserve
 
-A real-time German voice agent whose speech recognition, language and speech synthesis models are self-hosted behind a single Ray Serve application, with every stage of a turn traced and load-tested.
+A real-time voice agent in German and English whose speech recognition, language and speech synthesis models are self-hosted behind a single Ray Serve application, with every stage of a turn traced and load-tested.
 
 > This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
 
@@ -114,7 +114,7 @@ docker compose exec app python -m bench.make_audio --config configs/cpu.yaml --o
 docker compose exec app python -m voxserve.client runs/caller/1_where.wav runs/caller/2_number.wav
 ```
 
-Or open <http://localhost:8000> to call with a microphone and watch the latency of each turn live. Traces appear in Jaeger at <http://localhost:16686> and as CSV files in `runs/traces`.
+Or open <http://localhost:8000>, choose German or English, and call with a microphone. The page shows both voices, the live transcript and the latency of every stage as the call happens. Traces appear in Jaeger at <http://localhost:16686> and as CSV files in `runs/traces`.
 
 On a CPU the LLM comes from a hosted endpoint, because a laptop cannot serve one at conversational speed. The backend registry makes that a config choice, not a separate code path.
 
@@ -127,7 +127,7 @@ python -m voxserve.app --config configs/gpu.yaml       # the demo, with live tra
 python -m voxserve.app --config configs/gpu-load.yaml  # without them, for load tests
 ```
 
-The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image is older than the benchmark scripts, so clone this repository inside it to repeat the measurements.
+The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image is older than the benchmark scripts, the English version and the current live page, so clone this repository inside it to use them.
 
 ![The Ray dashboard with all five deployments healthy, one replica each](docs/ray-dashboard.png)
 
@@ -170,6 +170,7 @@ Considered and rejected:
 - One rented GPU and one replica per model. The results show three models sharing a card, not scaling across machines.
 - The card serves one caller smoothly. From five callers on, replies contain audible gaps.
 - The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
+- The published measurements are in German. English uses the same models and code, but has not been measured yet.
 - Every caller says the same two sentences, and the reply times do not include a real network.
 - The backend comparison uses the 0.6B speech recognition model, because the ONNX export exists only in that size. The application uses the 1.7B.
 - Qwen3-ASR gives no word timestamps on vLLM. Only the `transformers` backend does, with a separate aligner model.

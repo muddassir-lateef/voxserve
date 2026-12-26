@@ -21,7 +21,7 @@ from voxserve.backends.types import (
     TtsRequest,
 )
 from voxserve.config import SessionConfig
-from voxserve.demo import PARCEL_STATUS
+from voxserve.demo import SCENARIOS
 from voxserve.session import CallSession
 from voxserve.telemetry import Carrier, Served, ServedBy, TurnTrace
 from voxserve.vad import WINDOW, VadState
@@ -107,7 +107,7 @@ def traced_call(
     def new_trace(turn: int, silence_ms: float) -> TurnTrace:
         return TurnTrace(tracer, ServedBy("ingress", "", "i"), turn, silence_ms)
 
-    call = CallSession(models, caller, PARCEL_STATUS, cfg or CPU.session, CPU.vad, new_trace)
+    call = CallSession(models, caller, SCENARIOS["German"], cfg or CPU.session, CPU.vad, new_trace)
     return call, caller, exporter
 
 

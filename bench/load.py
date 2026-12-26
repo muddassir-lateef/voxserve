@@ -201,7 +201,10 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
     audio = [read_wav(path) for path in args.files]
     config = (await get(args.host, "settings"))["config"]
     print("replicas:", await get(args.host, "replicas"), flush=True)
-    url = f"ws://{args.host}/call"
+    # Recorded as it ran: the option overrides the default language in the config.
+    language = args.language or config["session"]["language"]
+    config["session"]["language"] = language
+    url = f"ws://{args.host}/call?language={language}"
 
     warm = await one_call(url, audio, 0, 0, 0, args.timeout)
     if any(t.outcome != "complete" for t in warm):
@@ -279,6 +282,7 @@ def main() -> None:
     parser.add_argument("--hardware", required=True, help="recorded with the results")
     parser.add_argument("--gpu", action="store_true", help="record nvidia-smi; run on the GPU box")
     parser.add_argument("--host", default="localhost:8000")
+    parser.add_argument("--language", help="of the call; the default is in the app's config")
     parser.add_argument("--out", type=Path, default=Path("runs/load"))
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
