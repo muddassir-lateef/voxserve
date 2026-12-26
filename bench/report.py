@@ -1,0 +1,343 @@
+"""Write the README's tables and charts from `bench/results`.
+
+    python -m bench.report
+
+Needs no GPU and no plotting library. Replaces what is between the
+`<!-- results:NAME -->` and `<!-- /results -->` markers in the README.
+"""
+
+import argparse
+import csv
+import json
+import math
+import re
+from collections.abc import Sequence
+from html import escape
+from pathlib import Path
+from typing import Any
+
+from bench.load import TARGET_MS, percentile
+
+STAGES = (
+    ("asr_ms", "Speech recognition", "#257de0"),
+    ("llm_ms", "LLM, first sentence", "#f47230"),
+    ("tts_ms", "Speech synthesis", "#00b894"),
+)
+QUESTIONS = {1: "Greeting and question", 2: "Parcel number, with lookup"}
+RUNTIMES = {
+    "vllm-gpu": "`vllm`, GPU",
+    "transformers-gpu": "`transformers`, GPU",
+    "transformers-cpu": "`transformers`, CPU",
+    "onnx-cpu": "`onnx` fp32, CPU",
+    "onnx-int8-cpu": "`onnx` int8, CPU",
+}
+INK, SOFT, GRID, SURFACE = "#191919", "#666666", "#e4e4e4", "#ffffff"
+WIDTH = 760
+
+type Turns = list[dict[str, float]]
+
+
+def ms(value: float | None) -> str:
+    return "no answer" if value is None or math.isinf(value) else f"{value:,.0f} ms"
+
+
+def seconds(value_ms: float) -> str:
+    return f"{value_ms / 1000:.2g} s" if value_ms < 10_000 else f"{value_ms / 1000:.0f} s"
+
+
+def table(head: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    lines = [head, ["---"] * len(head), *rows]
+    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+
+
+def turn_at(turns: Turns, p: float) -> dict[str, float]:
+    """The turn at this percentile of time to first audio, so its stages add up."""
+    wait = percentile([t["first_audio_ms"] for t in turns], p)
+    return next(t for t in turns if t["first_audio_ms"] == wait)
+
+
+def text(x: float, y: float, content: str, *, anchor: str = "start", **style: str) -> str:
+    look = {"fill": SOFT, "font-size": "13"} | {k.replace("_", "-"): v for k, v in style.items()}
+    attributes = " ".join(f'{k}="{v}"' for k, v in look.items())
+    place = f'x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}"'
+    return f"<text {place} {attributes}>{escape(content)}</text>"
+
+
+def svg(height: int, title: str, subtitle: str, body: Sequence[str]) -> str:
+    font = "font-family=\"system-ui, 'Segoe UI', Helvetica, Arial, sans-serif\""
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" '
+            f'role="img" aria-label="{escape(title)}" {font}>',
+            f'<rect width="{WIDTH}" height="{height}" fill="{SURFACE}"/>',
+            text(24, 32, title, fill=INK, font_size="17", font_weight="600"),
+            text(24, 53, subtitle),
+            *body,
+            "</svg>\n",
+        ]
+    )
+
+
+def budget_chart(turns: Turns) -> str:
+    """Where the time goes for the typical and the slow turn of each question."""
+    bars = [
+        (question, f"p{p}", turn_at([t for t in turns if t["turn"] == number], p))
+        for number, question in QUESTIONS.items()
+        for p in (50, 95)
+    ]
+    left, right, top, row = 130, WIDTH - 80, 104, 44
+    most = max([TARGET_MS, *(t["first_audio_ms"] for _, _, t in bars)])
+    step = next(s for s in (200, 250, 500, 1000, 2000, 5000) if most / s <= 7)
+    scale = (right - left) / most
+    height = top + 2 * (2 * row + 34) + 44
+    bottom = height - 44
+    body = []
+    x = 24.0
+    for _, name, colour in STAGES:
+        body.append(f'<rect x="{x}" y="71" width="12" height="12" rx="2" fill="{colour}"/>')
+        body.append(text(x + 18, 82, name))
+        x += 40 + 7.2 * len(name)
+    for tick in range(0, int(most) + 1, step):
+        at = left + tick * scale
+        body.append(f'<path d="M{at:.1f} {top}V{bottom}" stroke="{GRID}"/>')
+        body.append(text(at, bottom + 18, f"{tick:,} ms", anchor="middle"))
+    y = float(top)
+    for i, (question, rank, turn) in enumerate(bars):
+        if i % 2 == 0:
+            y += 20
+            body.append(text(24, y, question, fill=INK, font_weight="600"))
+            y += 14
+        label = "Typical (p50)" if rank == "p50" else "Slow (p95)"
+        body.append(text(left - 10, y + 16, label, anchor="end"))
+        at = float(left)
+        for n, (stage, name, colour) in enumerate(STAGES):
+            wide = turn[stage] * scale
+            shown = max(wide - (2 if n < 2 else 0), 0.5)
+            end = at + shown
+            r = min(4.0, shown) if n == 2 else 0.0
+            body.append(
+                f'<path d="M{at:.1f} {y:.1f}H{end - r:.1f}q{r} 0 {r} {r}V{y + 22 - r:.1f}'
+                f'q0 {r} {-r} {r}H{at:.1f}z" fill="{colour}">'
+                f"<title>{escape(name)}: {ms(turn[stage])}</title></path>"
+            )
+            at += wide
+        body.append(text(at + 8, y + 16, ms(turn["first_audio_ms"]), fill=INK))
+        y += row
+    at = left + TARGET_MS * scale
+    body.append(
+        f'<path d="M{at:.1f} {top}V{bottom}" stroke="{SOFT}" stroke-width="1.5" '
+        'stroke-dasharray="6 4"/>'
+    )
+    body.append(text(at + 6, top + 4, f"Target {TARGET_MS} ms"))
+    subtitle = "One caller. Each bar is one measured turn, so its parts add up to its total."
+    return svg(height, "Where the time to first audio goes", subtitle, body)
+
+
+def concurrency_chart(levels: Sequence[dict[str, Any]]) -> str:
+    """Time to first audio against callers, on a log scale."""
+    left, right, top, bottom = 70, WIDTH - 110, 84, 344
+    waits = [v for lv in levels for v in lv["first_audio_ms"].values() if v is not None]
+    ticks = [200, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000]
+    low = max([t for t in ticks if t <= min([TARGET_MS, *waits])], default=ticks[0])
+    high = next((t for t in ticks if t >= max([TARGET_MS, *waits])), ticks[-1])
+
+    def across(i: int) -> float:
+        return left + (right - left) * i / max(1, len(levels) - 1)
+
+    def up(value: float) -> float:
+        return bottom - (bottom - top) * math.log(value / low) / math.log(high / low)
+
+    body = []
+    for tick in ticks:
+        if low <= tick <= high:
+            body.append(f'<path d="M{left} {up(tick):.1f}H{right}" stroke="{GRID}"/>')
+            body.append(text(left - 10, up(tick) + 4, f"{tick / 1000:g} s", anchor="end"))
+    target = up(TARGET_MS)
+    body.append(
+        f'<path d="M{left} {target:.1f}H{right}" stroke="{SOFT}" stroke-width="1.5" '
+        'stroke-dasharray="6 4"/>'
+    )
+    body.append(text(right + 8, target + 4, f"Target {TARGET_MS} ms"))
+    for i, level in enumerate(levels):
+        body.append(text(across(i), bottom + 22, str(level["calls"]), anchor="middle"))
+    body.append(text((left + right) / 2, bottom + 46, "Callers at once", anchor="middle"))
+    for p, name, colour in (("p95", "Slow (p95)", "#f47230"), ("p50", "Typical (p50)", "#257de0")):
+        found = [(across(i), lv["first_audio_ms"][p]) for i, lv in enumerate(levels)]
+        points = [(x, up(value), value) for x, value in found if value is not None]
+        if not points:
+            continue
+        line = "L".join(f"{x:.1f} {y:.1f}" for x, y, _ in points)
+        body.append(
+            f'<path d="M{line}" fill="none" stroke="{colour}" stroke-width="2" '
+            'stroke-linejoin="round" stroke-linecap="round"/>'
+        )
+        body.extend(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{colour}" stroke="{SURFACE}" '
+            f'stroke-width="2"><title>{name}: {ms(value)}</title></circle>'
+            for x, y, value in points
+        )
+        x, y, value = points[-1]
+        if len(points) < len(found):  # stopped early: say why, clear of the other line
+            body.append(text(x, y - 29, f"{name}, {seconds(value)}", anchor="middle", fill=INK))
+            body.append(text(x, y - 14, "beyond here, too many got no answer", anchor="middle"))
+            continue
+        offset = -8 if p == "p95" else 16
+        body.append(text(x + 10, y + offset, name, fill=INK))
+        body.append(text(x + 10, y + offset + 15, seconds(value)))
+    subtitle = "Time from detected end of speech to the first audio sent. Logarithmic scale."
+    return svg(bottom + 62, "How long callers wait as calls are added", subtitle, body)
+
+
+def read_turns(path: Path) -> Turns:
+    with path.open(encoding="utf-8") as f:
+        return [{k: float(v) for k, v in r.items() if k != "outcome"} for r in csv.DictReader(f)]
+
+
+def latency(results: Path) -> str:
+    sweep = json.loads((results / "sweep/summary.json").read_text("utf-8"))
+    level = next(lv for lv in sweep["levels"] if lv["calls"] == 1)
+    turns = [t for t in read_turns(results / "sweep/turns.csv") if t["calls"] == 1]
+    rows = [[name, *(ms(level[k][p]) for p in ("p50", "p95", "p99"))] for k, name, _ in STAGES]
+    total = [f"**{ms(level['first_audio_ms'][p])}**" for p in ("p50", "p95", "p99")]
+    rows.append(["**Time to first audio**", *total])
+    for number, question in QUESTIONS.items():
+        waits = [t["first_audio_ms"] for t in turns if t["turn"] == number]
+        rows.append([f"of which: {question}", *(ms(percentile(waits, p)) for p in (50, 95, 99))])
+    silence = sweep["config"]["vad"]["min_silence_ms"]
+    demo = json.loads((results / "demo/summary.json").read_text("utf-8"))["levels"][0]
+    return "\n\n".join(
+        [
+            "![Latency budget](docs/latency-budget.svg)",
+            table(["Stage", "p50", "p95", "p99"], rows),
+            f"{level['turns']} turns, one call at a time, on {sweep['hardware']}. The stages are "
+            "ranked separately, so a column does not add up. The clock starts when the end of "
+            f"speech is detected, which takes {silence} ms of silence first.",
+            "With live transcripts on, as in the demo (`configs/gpu.yaml`): "
+            f"{ms(demo['first_audio_ms']['p50'])} p50 and "
+            f"{ms(demo['first_audio_ms']['p95'])} p95 over {demo['turns']} turns.",
+        ]
+    )
+
+
+def concurrency(results: Path) -> str:
+    sweep = json.loads((results / "sweep/summary.json").read_text("utf-8"))
+    rows = [
+        [
+            str(lv["calls"]),
+            *(ms(lv["first_audio_ms"][p]) for p in ("p50", "p95")),
+            f"{lv['answered']} of {lv['turns']}",
+            f"{lv['replies_with_silence']} of {lv['turns']}",
+            f"{lv['gpu']['utilisation_percent_p50']}%",
+            f"{lv['gpu']['peak_memory_mib'] / 1024:.1f} GiB",
+            str(max(lv["peak_replicas"].values())),
+        ]
+        for lv in sweep["levels"]
+    ]
+    over = sweep["first_level_over_target"]
+    verdict = (
+        f"The p95 first misses {TARGET_MS} ms at **{over} "
+        f"{'caller' if over == 1 else 'callers'}**, the "
+        f"{'lowest' if over == sweep['levels'][0]['calls'] else 'first such'} level tested."
+        if over
+        else f"The p95 stayed under {TARGET_MS} ms at every level tested."
+    )
+    head = ["Callers", "p50", "p95", "Answered", "Replies with an audible gap"]
+    head += ["GPU busy (p50)", "Peak GPU memory", "Replicas per model"]
+    return "\n\n".join(["![Concurrency](docs/concurrency.svg)", verdict, table(head, rows)])
+
+
+def backends(results: Path) -> str:
+    found = {
+        name: json.loads((results / f"asr/{name}.json").read_text("utf-8")) for name in RUNTIMES
+    }
+    rows = [
+        [
+            label,
+            f"{r['latency_ms']['p50']:,.0f} / {r['latency_ms']['p95']:,.0f} ms",
+            f"{r['speech_seconds_per_second']['clips']:,.0f} times ({r['parallel']} at once)",
+            f"{r['peak_gpu_mib'] / 1024:.1f} GiB" if "gpu" in name else "none",
+            f"{r['peak_host_mib'] / 1024:.1f} GiB",
+            f"{r['wer']:.1%}",
+        ]
+        for name, label in RUNTIMES.items()
+        for r in [found[name]]
+    ]
+    first = found["vllm-gpu"]
+    head = ["Runtime", "Latency p50 / p95", "Throughput", "GPU memory", "Host memory", "WER"]
+    return "\n\n".join(
+        [
+            table(head, rows),
+            f"Qwen3-ASR-0.6B on {first['clips']} synthetic German sentences "
+            f"({first['speech_s']:.0f} s of speech), on {first['hardware']}. Throughput is seconds "
+            "of speech transcribed per second. vLLM reserves its GPU memory up front, as "
+            "configured, so that column is a setting and not a need.",
+        ]
+    )
+
+
+def claims(results: Path) -> str:
+    asr = json.loads((results / "asr/vllm-gpu-128.json").read_text("utf-8"))
+    speed = asr["speech_seconds_per_second"]
+    spoken = []
+    for size in ("0.6b", "1.7b"):
+        lines = (results / f"tts_claim_{size}.jsonl").read_text("utf-8").splitlines()
+        first = json.loads(lines[-1])["first_audio_ms"]
+        spoken.append(f"{size.upper()}: {first['p50']} ms p50, {first['p95']} ms p95")
+    head = ["Vendor claim", "Source", "Measured here"]
+    rows = [
+        [
+            "2000 times throughput at a concurrency of 128",
+            "Qwen3-ASR-0.6B model card",
+            f"{speed['clips']:,.0f} times on short sentences, "
+            f"{speed['30_s_recordings']:,.0f} times on 30 s recordings, 128 at once",
+        ],
+        [
+            "End-to-end synthesis latency as low as 97 ms",
+            "Qwen3-TTS model card",
+            f"First audio, one sentence at a time. {'. '.join(spoken)}",
+        ],
+    ]
+    note = f"Measured on {asr['hardware']}. The vendor's hardware is different."
+    return f"{table(head, rows)}\n\n{note}"
+
+
+def fill(readme: str, name: str, content: str) -> str:
+    pattern = rf"(<!-- results:{name} -->\n).*?(\n<!-- /results -->)"
+    filled, count = re.subn(
+        pattern, lambda m: m[1] + content + m[2], readme, count=1, flags=re.DOTALL
+    )
+    if not count:
+        raise SystemExit(f"the README has no results:{name} block")
+    return filled
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results", type=Path, default=Path("bench/results"))
+    parser.add_argument("--readme", type=Path, default=Path("README.md"))
+    parser.add_argument("--charts", type=Path, default=Path("docs"))
+    args = parser.parse_args()
+
+    readme = args.readme.read_text("utf-8")
+    for name, section in {
+        "latency": latency,
+        "concurrency": concurrency,
+        "backends": backends,
+        "claims": claims,
+    }.items():
+        readme = fill(readme, name, section(args.results))
+    sweep = json.loads((args.results / "sweep/summary.json").read_text("utf-8"))
+    single = [t for t in read_turns(args.results / "sweep/turns.csv") if t["calls"] == 1]
+    args.charts.mkdir(parents=True, exist_ok=True)
+    charts = {
+        "latency-budget": budget_chart(single),
+        "concurrency": concurrency_chart(sweep["levels"]),
+    }
+    for name, chart in charts.items():
+        (args.charts / f"{name}.svg").write_text(chart, "utf-8", newline="\n")
+    args.readme.write_text(readme, "utf-8", newline="\n")
+    print(f"wrote {args.readme} and {len(charts)} charts in {args.charts}")
+
+
+if __name__ == "__main__":
+    main()

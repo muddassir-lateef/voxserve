@@ -1,0 +1,51 @@
+# One model, Qwen3-ASR-0.6B, on every runtime. 0.6B because the ONNX export exists
+# only in that size. `parallel` is how many clips are sent at once for throughput;
+# the ONNX decoder has a fixed batch size of 1.
+vllm-gpu:
+  parallel: 16
+  model:
+    backend: vllm
+    model_id: Qwen/Qwen3-ASR-0.6B
+    revision: &original 5eb144179a02acc5e5ba31e748d22b0cf3e303b0
+    options: { gpu_memory_utilization: 0.26, max_model_len: 2048 }
+
+transformers-gpu:
+  parallel: 16
+  model:
+    backend: transformers
+    model_id: Qwen/Qwen3-ASR-0.6B-hf
+    revision: 7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c
+    options: { device: cuda, dtype: bfloat16 }
+
+transformers-cpu:
+  parallel: 4
+  model:
+    backend: transformers
+    model_id: Qwen/Qwen3-ASR-0.6B-hf
+    revision: 7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c
+    options: { device: cpu, dtype: float32, threads: 7 }
+
+onnx-cpu:
+  parallel: 1
+  model:
+    backend: onnx
+    model_id: OpenVoiceOS/qwen3-asr-0.6b-onnx
+    revision: 05ac7b041a8e2acbfe8ffc895664ced67a2a4c58
+    options: { precision: fp32, threads: 7 }
+
+onnx-int8-cpu:
+  parallel: 1
+  model:
+    backend: onnx
+    model_id: OpenVoiceOS/qwen3-asr-0.6b-onnx
+    revision: 05ac7b041a8e2acbfe8ffc895664ced67a2a4c58
+    options: { precision: int8, threads: 7 }
+
+# The model card's throughput claim: the whole card for one engine, 128 at once.
+vllm-gpu-128:
+  parallel: 128
+  model:
+    backend: vllm
+    model_id: Qwen/Qwen3-ASR-0.6B
+    revision: *original
+    options: { gpu_memory_utilization: 0.85, max_model_len: 2048, max_num_seqs: 128 }

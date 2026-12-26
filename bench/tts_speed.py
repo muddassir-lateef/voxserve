@@ -74,9 +74,12 @@ async def level(
 async def run(args: argparse.Namespace) -> None:
     cfg = load_config(args.config)
     model = cfg.tts.model
-    if args.max_parallel:
-        options = {**model.options, "max_parallel": args.max_parallel}
-        model = model.model_copy(update={"options": options})
+    changes = {"max_parallel": args.max_parallel, "first_chunk_frames": args.first_chunk_frames}
+    options = {**model.options, **{k: v for k, v in changes.items() if v}}
+    model = model.model_copy(update={"options": options})
+    if args.model:
+        model_id, _, revision = args.model.partition("@")
+        model = model.model_copy(update={"model_id": model_id, "revision": revision})
     backend = default_registry().create(Leg.TTS, model)
     backend.start()
     print(json.dumps({"hardware": args.hardware, "model": model.model_dump(mode="json")}))
@@ -93,6 +96,8 @@ def main() -> None:
     parser.add_argument("--parallel", default="1,2,4")
     parser.add_argument("--rounds", type=int, default=8, help="sentences per parallel stream")
     parser.add_argument("--max-parallel", type=int, help="override the config's limit")
+    parser.add_argument("--first-chunk-frames", type=int, help="override: 80 ms of sound each")
+    parser.add_argument("--model", help="override: MODEL_ID@REVISION")
     args = parser.parse_args()
     args.parallel = [int(n) for n in args.parallel.split(",")]
     asyncio.run(run(args))

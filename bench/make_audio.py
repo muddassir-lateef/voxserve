@@ -34,6 +34,14 @@ def resample(audio: Pcm, rate: int) -> Pcm:
     return (np.fft.irfft(spectrum, size) * size / len(audio)).astype(np.float32)
 
 
+def save(path: Path, audio: Pcm) -> None:
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(RATE)
+        f.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+
+
 async def generate(config: Path, out: Path) -> None:
     cfg = load_config(config)
     tts = default_registry().create(Leg.TTS, cfg.tts.model)
@@ -43,12 +51,7 @@ async def generate(config: Path, out: Path) -> None:
         chunks = [chunk async for chunk in tts.infer(request)]
         audio = np.concatenate([c.audio for c in chunks])
         audio = resample(audio, chunks[0].sample_rate)
-        pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
-        with wave.open(str(out / f"{name}.wav"), "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(RATE)
-            f.writeframes(pcm)
+        save(out / f"{name}.wav", audio)
         print(f"{name}: {len(audio) / RATE:.1f} s", flush=True)
     tts.stop()
 

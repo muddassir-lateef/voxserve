@@ -203,7 +203,6 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
         "target_ms": TARGET_MS,
         "turn_timeout_s": args.timeout,
         "ramp_s": args.ramp,
-        "rounds": args.rounds,
         "recordings": [path.name for path in args.files],
         "config": config,
         "levels": [],
@@ -219,7 +218,8 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
                 watchers.append(asyncio.create_task(watch_gpu(gpu)))
             turns: list[Turn] = []
             began = time.perf_counter()
-            for _ in range(args.rounds):
+            rounds = max(args.rounds, math.ceil(args.min_turns / (calls * len(audio))))
+            for _ in range(rounds):
                 # Spread the starts out: real callers do not all speak in step.
                 rows = await asyncio.gather(
                     *(
@@ -234,6 +234,7 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
                 watcher.cancel()
             level = {
                 "calls": calls,
+                "rounds": rounds,
                 "seconds": round(time.perf_counter() - began, 1),
                 "peak_replicas": peak,
                 "gpu": {
@@ -259,6 +260,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--levels", default="1,5,10,20,50,100", help="concurrent calls")
     parser.add_argument("--rounds", type=int, default=1, help="calls per caller at each level")
+    parser.add_argument("--min-turns", type=int, default=0, help="add rounds to reach this many")
     parser.add_argument("--ramp", type=float, default=5, help="seconds to spread the starts over")
     parser.add_argument("--timeout", type=float, default=60, help="seconds per reply")
     parser.add_argument("--hardware", required=True, help="recorded with the results")

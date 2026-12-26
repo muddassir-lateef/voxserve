@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Regenerate every number and figure in the README, from scratch, on one GPU.
+#
+#   HARDWARE="RTX A5000 24 GB, ..." bench/run_all.sh
+#
+# Run it inside the GPU image, from the repository root. Results go to
+# bench/results. A step whose result exists is skipped, so a run that broke off
+# can continue; delete bench/results to start again. Steps run one at a time,
+# because they would slow each other down.
+set -euo pipefail
+: "${HARDWARE:?describe the machine: it is recorded with every number}"
+cd "$(dirname "$0")/.."
+venvs=${VENVS:-/venvs}
+out=bench/results
+work=runs/bench
+export PYTHONPATH=$PWD/src:$PWD PYTHONUNBUFFERED=1
+mkdir -p "$out/asr" "$work"
+
+step() { # step <result file> <command...>: keeps the output only if it succeeded
+    local result=$1
+    shift
+    if [[ -e $result ]]; then echo "have $result"; return; fi
+    echo "$(date +%T) $result"
+    "$@" >"$work/partial" 2>"$work/$(basename "$result").log" ||
+        { echo "FAILED: $result, see $work/$(basename "$result").log" >&2; return 1; }
+    mv "$work/partial" "$result"
+}
+
+app=
+stop_app() {
+    [[ -n $app ]] || return 0
+    kill "$app" 2>/dev/null || true
+    wait "$app" 2>/dev/null || true
+    "$venvs/main/bin/ray" stop --force >/dev/null 2>&1 || true
+    app=
+    sleep 5
+}
+trap stop_app EXIT
+
+start_app() {
+    "$venvs/main/bin/python" -m voxserve.app --config "$1" >"$work/app.log" 2>&1 &
+    app=$!
+    for _ in $(seq 300); do
+        curl -sf -m 3 localhost:8000/healthz >/dev/null && return
+        kill -0 "$app" 2>/dev/null || break
+        sleep 3
+    done
+    echo "the app did not start, see $work/app.log" >&2
+    return 1
+}
+
+load() { # load <name> <config> <levels>
+    if [[ -e $out/$1/summary.json ]]; then echo "have $1"; return; fi
+    echo "$(date +%T) $1"
+    start_app "$2"
+    rm -rf "${work:?}/$1"
+    "$venvs/main/bin/python" -m bench.load --gpu --hardware "$HARDWARE" --levels "$3" \
+        --min-turns 100 --out "$work/$1" runs/caller/1_where.wav runs/caller/2_number.wav
+    stop_app
+    mkdir -p "$out/$1"
+    cp "$work/$1"/*/{summary.json,turns.csv} "$out/$1/"
+}
+
+# Test audio, spoken by the TTS model.
+[[ -e runs/caller/5_off_topic.wav ]] ||
+    "$venvs/tts/bin/python" -m bench.make_audio --config configs/gpu.yaml --out runs/caller
+[[ -e runs/corpus/corpus.json ]] ||
+    "$venvs/tts/bin/python" -m bench.make_corpus --config configs/gpu.yaml --out runs/corpus
+
+# One ASR model on every runtime, and the model card's throughput claim.
+compare() { # compare <environment> <entry> [options]
+    local env=$1 name=$2
+    shift 2
+    if [[ -e $out/asr/$name.json ]]; then echo "have $name"; return; fi
+    echo "$(date +%T) asr $name"
+    "$venvs/$env/bin/python" -m bench.asr_compare "$name" --corpus runs/corpus \
+        --hardware "$HARDWARE" --out "$out/asr" "$@" >"$work/asr_$name.log" 2>&1 ||
+        { echo "FAILED: see $work/asr_$name.log" >&2; return 1; }
+}
+compare vllm vllm-gpu
+compare vllm transformers-gpu
+compare vllm transformers-cpu
+compare main onnx-cpu
+compare main onnx-int8-cpu
+compare vllm vllm-gpu-128 --long
+
+# Speech alone on the card: how many voices it can keep up with, then the model
+# card's latency claim, with the smallest first chunk there is.
+speed() { # speed <result> [options]
+    local result=$1
+    shift
+    step "$out/$result" "$venvs/tts/bin/python" -m bench.tts_speed \
+        --config configs/gpu.yaml --hardware "$HARDWARE" "$@"
+}
+speed tts_parallel.jsonl --parallel 1,2,4,8,16
+speed tts_claim_1.7b.jsonl --parallel 1 --rounds 100 --first-chunk-frames 1
+speed tts_claim_0.6b.jsonl --parallel 1 --rounds 100 --first-chunk-frames 1 \
+    --model Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice@85e237c12c027371202489a0ec509ded67b5e4b5
+
+# The whole application: the sweep, and the demo config with live transcripts.
+load sweep configs/gpu-load.yaml 1,5,10,20,50,100
+load demo configs/gpu.yaml 1
+
+"$venvs/main/bin/python" -m bench.report
