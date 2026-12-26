@@ -1,119 +1,60 @@
-# voxserve
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
+  <img alt="voxserve: a voice agent that runs on your own GPU" src="docs/banner-light.svg" width="100%">
+</picture>
 
-A real-time voice agent in German and English whose speech recognition, language and speech synthesis models are self-hosted behind a single Ray Serve application, with every stage of a turn traced and load-tested.
+<h3 align="center">Talk to it, interrupt it, and see where every millisecond goes.</h3>
 
-> This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
+<p align="center">
+voxserve is a real-time voice agent in German and English.<br>
+It listens, thinks and speaks with open models that you host yourself, all on one graphics card.
+</p>
 
-[![Demo video: a call on the live page, with the time each model took](docs/demo-video.jpg)](https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4)
+<p align="center">
+  <a href="https://github.com/muddassir-lateef/voxserve/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muddassir-lateef/voxserve/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-12151a"></a>
+  <img alt="Ray Serve" src="https://img.shields.io/badge/orchestration-Ray%20Serve-2440e6">
+  <img alt="vLLM, transformers, ONNX" src="https://img.shields.io/badge/engines-vLLM%20%C2%B7%20transformers%20%C2%B7%20ONNX-f04e16">
+</p>
 
-**[Demo video](https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4)** (3 minutes, 35 MB): one call in English and one in German, uncut and in real time, recorded on one rented RTX A5000. The callers' voices are computer-generated.
+<p align="center">
+  <a href="https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4"><b>Watch the demo</b></a> &nbsp;·&nbsp;
+  <a href="#highlights">Highlights</a> &nbsp;·&nbsp;
+  <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+  <a href="#results">Results</a>
+</p>
 
-```mermaid
-flowchart LR
-    mic([Audio in]) --> vad["VAD<br/>Silero, CPU"]
-    subgraph serve [Ray Serve application]
-        vad --> asr["ASR<br/>vllm | transformers | onnx"]
-        asr --> llm["LLM<br/>vllm | openai_compatible"]
-        llm --> tts["TTS<br/>transformers | onnx"]
-    end
-    tts --> out([Audio out])
-    vad -. barge-in cancels .-> llm
-    vad -. barge-in cancels .-> tts
-    serve -. OpenTelemetry .-> traces[(Jaeger + CSV)]
-```
+<a href="https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4"><img alt="A call on the live page: the caller asks for a parcel, three models work, and the agent answers" src="docs/demo.webp" width="100%"></a>
 
-The backend for each model is chosen in a config file. Each backend reports what it can really do, and unsupported requests fail with an error instead of silently falling back.
+<p align="center">A real call in real time, on one rented RTX A5000. The caller's voice is computer-generated.<br>
+<a href="https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4">Watch both calls with sound</a>, in English and German (3 minutes, 35 MB).</p>
 
-## Latency budget
+<!-- results:highlights -->
+| 647 ms | 21.4 GiB | 52 ms |
+| :---: | :---: | :---: |
+| to the first sound of a simple reply, in German or English | of GPU memory for all three models, on one 24 GB card | for the voice to stop when it is interrupted |
 
-<!-- results:latency -->
-![Latency budget](docs/latency-budget.svg)
-
-| Stage | p50 | p95 | p99 |
-| --- | --- | --- | --- |
-| Speech recognition | 145 ms | 168 ms | 192 ms |
-| LLM, first sentence | 408 ms | 1,016 ms | 1,034 ms |
-| Speech synthesis | 223 ms | 306 ms | 332 ms |
-| **Time to first audio** | **857 ms** | **1,431 ms** | **1,456 ms** |
-| of which: Greeting and question | 646 ms | 785 ms | 857 ms |
-| of which: Parcel number, with lookup | 1,332 ms | 1,435 ms | 1,472 ms |
-
-100 turns, one call at a time, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. The stages are ranked separately, so a column does not add up. Half of the turns need a parcel lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of turn and describes neither, so read the last two rows. The clock starts when the end of speech is detected, which takes 500 ms of silence first.
+Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. The first starts after the 500 ms of silence that end the caller's turn; with a parcel lookup it takes 1,305 ms. [All results](#results).
 <!-- /results -->
 
-### German and English
+## Highlights
 
-<!-- results:languages -->
-| Language | p50 | p95 | Greeting and question, p50 | Parcel number, with lookup, p50 | Replies with an audible gap |
-| --- | --- | --- | --- | --- | --- |
-| German | 725 ms | 1,339 ms | 619 ms | 1,305 ms | 0 of 100 |
-| English | 734 ms | 1,244 ms | 647 ms | 1,213 ms | 0 of 100 |
+- **The whole conversation on one GPU.** Speech recognition, LLM and speech synthesis share a single 24 GB card, with no outside AI service involved. (To try it without a GPU, only the LLM comes from a hosted service.)
+- **It behaves like a phone call.** The agent starts speaking before its answer is complete, stops when you talk over it, and looks things up while you wait.
+- **Change the engine, not the code.** The same model can run on vLLM, transformers or ONNX, chosen in a config file. What an engine cannot do is reported as an error, never hidden.
+- **Every millisecond has an owner.** Each turn is one trace. A live page shows both voices, the transcript and what each model is doing, as it happens.
+- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly; from five on, replies have audible gaps. [The numbers](#results) show where.
+- **Vendor claims, tested.** Two speed claims from the model cards, [measured again](#vendor-claims-tested) on this card.
 
-Time to first audio with one caller and live transcripts on (`configs/gpu.yaml`), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
-<!-- /results -->
-
-## Concurrency
-
-<!-- results:concurrency -->
-![Concurrency](docs/concurrency.svg)
-
-The p95 first misses 800 ms at **1 caller**, the lowest level tested.
-
-| Callers | p50 | p95 | Answered | Replies with an audible gap | GPU busy (p50) | Peak GPU memory | Replicas per model |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 857 ms | 1,431 ms | 100 of 100 | 0 of 100 | 0% | 21.4 GiB | 1 |
-| 5 | 1,088 ms | 2,489 ms | 100 of 100 | 59 of 100 | 49% | 21.3 GiB | 1 |
-| 10 | 1,828 ms | 3,890 ms | 100 of 100 | 98 of 100 | 46% | 21.6 GiB | 1 |
-| 20 | 4,609 ms | 8,850 ms | 120 of 120 | 119 of 120 | 51% | 22.1 GiB | 1 |
-| 50 | 13,844 ms | 20,654 ms | 100 of 100 | 100 of 100 | 96% | 22.5 GiB | 1 |
-| 100 | 35,065 ms | no answer | 160 of 200 | 156 of 200 | 53% | 23.4 GiB | 1 |
-<!-- /results -->
-
-## Interruptions
-
-When the caller talks over the agent, or goes on after a pause, the work in progress is cancelled. This is how long each model kept going after the app decided to stop:
-
-<!-- results:interruptions -->
-| Model interrupted while working | Times | p50 | p95 | p99 |
-| --- | --- | --- | --- | --- |
-| Speech synthesis | 110 | 52 ms | 140 ms | 197 ms |
-| LLM | 155 | 6 ms | 9 ms | 14 ms |
-
-Measured with one caller on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
-<!-- /results -->
-
-The app decides 160 ms after the caller starts to speak, so that a cough does not end a reply. For speech synthesis the time ends when the model has dropped the sentence. For the LLM it ends when the engine has been told to abort, and vLLM may still finish the step it is in.
-
-## Backend comparison
-
-<!-- results:backends -->
-| Runtime | Latency p50 / p95 | Throughput | GPU memory | Host memory | WER |
-| --- | --- | --- | --- | --- | --- |
-| `vllm`, GPU | 81 / 120 ms | 178 times (16 at once) | 6.1 GiB | 2.8 GiB | 4.5% |
-| `transformers`, GPU | 409 / 565 ms | 67 times (16 at once) | 3.5 GiB | 1.7 GiB | 5.0% |
-| `transformers`, CPU | 952 / 1,394 ms | 7 times (4 at once) | none | 4.6 GiB | 4.5% |
-| `onnx` fp32, CPU | 884 / 1,199 ms | 3 times (1 at once) | none | 4.2 GiB | 4.5% |
-| `onnx` int8, CPU | 638 / 906 ms | 5 times (1 at once) | none | 1.7 GiB | 10.5% |
-
-Qwen3-ASR-0.6B on 50 synthetic German sentences (171 s of speech), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Throughput is seconds of speech transcribed per second. vLLM reserves its GPU memory up front, as configured, so that column is a setting and not a need.
-<!-- /results -->
-
-### Vendor claims, tested
-
-<!-- results:claims -->
-| Vendor claim | Source | Measured here |
-| --- | --- | --- |
-| 2000 times throughput at a concurrency of 128 | Qwen3-ASR-0.6B model card | 304 times on short sentences, 917 times on 30 s recordings, 128 at once |
-| End-to-end synthesis latency as low as 97 ms | Qwen3-TTS model card | First 80 ms of audio, one sentence at a time. 0.6B: 101 ms p50, 122 ms p95, but 58 of 100 sentences had a gap. 1.7B: 101 ms p50, 117 ms p95, but 32 of 100 sentences had a gap |
-
-Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz; the vendor's setup may differ. The gaps are why the application starts with 240 ms of audio instead of 80 ms.
-<!-- /results -->
+> This is a benchmark and demo repository. It is not production software, and nobody is running it as a service.
 
 ## Quickstart
 
 ### CPU
 
 ```bash
+git clone https://github.com/muddassir-lateef/voxserve && cd voxserve
 cp .env.example .env    # add a hosted OpenAI-compatible endpoint
 docker compose up --build
 ```
@@ -140,7 +81,116 @@ python -m voxserve.app --config configs/gpu-load.yaml  # without them, for load 
 
 The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image is older than the benchmark scripts, the English version, a fix to the call history and the current live page, so clone this repository inside it to use them.
 
+## How it works
+
+```mermaid
+flowchart LR
+    mic([Audio in]) --> vad["VAD<br/>Silero, CPU"]
+    subgraph serve [Ray Serve application]
+        vad --> asr["ASR<br/>vllm | transformers | onnx"]
+        asr --> llm["LLM<br/>vllm | openai_compatible"]
+        llm --> tts["TTS<br/>transformers | onnx"]
+    end
+    tts --> out([Audio out])
+    vad -. barge-in cancels .-> llm
+    vad -. barge-in cancels .-> tts
+    serve -. OpenTelemetry .-> traces[(Jaeger + CSV)]
+```
+
+The backend for each model is chosen in a config file. Each backend reports what it can really do, and unsupported requests fail with an error instead of silently falling back.
+
+Ray Serve runs each part as its own deployment, with its own replicas and share of the GPU:
+
 ![The Ray dashboard with all five deployments healthy, one replica each](docs/ray-dashboard.png)
+
+## Results
+
+Everything below was measured on one rented RTX A5000, and [`bench/run_all.sh`](bench/run_all.sh) regenerates it.
+
+### Latency budget
+
+<!-- results:latency -->
+![Latency budget](docs/latency-budget.svg)
+
+| Stage | p50 | p95 | p99 |
+| --- | --- | --- | --- |
+| Speech recognition | 145 ms | 168 ms | 192 ms |
+| LLM, first sentence | 408 ms | 1,016 ms | 1,034 ms |
+| Speech synthesis | 223 ms | 306 ms | 332 ms |
+| **Time to first audio** | **857 ms** | **1,431 ms** | **1,456 ms** |
+| of which: Greeting and question | 646 ms | 785 ms | 857 ms |
+| of which: Parcel number, with lookup | 1,332 ms | 1,435 ms | 1,472 ms |
+
+100 turns, one call at a time, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. The stages are ranked separately, so a column does not add up. Half of the turns need a parcel lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of turn and describes neither, so read the last two rows. The clock starts when the end of speech is detected, which takes 500 ms of silence first.
+<!-- /results -->
+
+#### German and English
+
+<!-- results:languages -->
+| Language | p50 | p95 | Greeting and question, p50 | Parcel number, with lookup, p50 | Replies with an audible gap |
+| --- | --- | --- | --- | --- | --- |
+| German | 725 ms | 1,339 ms | 619 ms | 1,305 ms | 0 of 100 |
+| English | 734 ms | 1,244 ms | 647 ms | 1,213 ms | 0 of 100 |
+
+Time to first audio with one caller and live transcripts on (`configs/gpu.yaml`), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
+<!-- /results -->
+
+### Concurrency
+
+<!-- results:concurrency -->
+![Concurrency](docs/concurrency.svg)
+
+The p95 first misses 800 ms at **1 caller**, the lowest level tested.
+
+| Callers | p50 | p95 | Answered | Replies with an audible gap | GPU busy (p50) | Peak GPU memory | Replicas per model |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 857 ms | 1,431 ms | 100 of 100 | 0 of 100 | 0% | 21.4 GiB | 1 |
+| 5 | 1,088 ms | 2,489 ms | 100 of 100 | 59 of 100 | 49% | 21.3 GiB | 1 |
+| 10 | 1,828 ms | 3,890 ms | 100 of 100 | 98 of 100 | 46% | 21.6 GiB | 1 |
+| 20 | 4,609 ms | 8,850 ms | 120 of 120 | 119 of 120 | 51% | 22.1 GiB | 1 |
+| 50 | 13,844 ms | 20,654 ms | 100 of 100 | 100 of 100 | 96% | 22.5 GiB | 1 |
+| 100 | 35,065 ms | no answer | 160 of 200 | 156 of 200 | 53% | 23.4 GiB | 1 |
+<!-- /results -->
+
+### Interruptions
+
+When the caller talks over the agent, or goes on after a pause, the work in progress is cancelled. This is how long each model kept going after the app decided to stop:
+
+<!-- results:interruptions -->
+| Model interrupted while working | Times | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- |
+| Speech synthesis | 110 | 52 ms | 140 ms | 197 ms |
+| LLM | 155 | 6 ms | 9 ms | 14 ms |
+
+Measured with one caller on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
+<!-- /results -->
+
+The app decides 160 ms after the caller starts to speak, so that a cough does not end a reply. For speech synthesis the time ends when the model has dropped the sentence. For the LLM it ends when the engine has been told to abort, and vLLM may still finish the step it is in.
+
+### Backend comparison
+
+<!-- results:backends -->
+| Runtime | Latency p50 / p95 | Throughput | GPU memory | Host memory | WER |
+| --- | --- | --- | --- | --- | --- |
+| `vllm`, GPU | 81 / 120 ms | 178 times (16 at once) | 6.1 GiB | 2.8 GiB | 4.5% |
+| `transformers`, GPU | 409 / 565 ms | 67 times (16 at once) | 3.5 GiB | 1.7 GiB | 5.0% |
+| `transformers`, CPU | 952 / 1,394 ms | 7 times (4 at once) | none | 4.6 GiB | 4.5% |
+| `onnx` fp32, CPU | 884 / 1,199 ms | 3 times (1 at once) | none | 4.2 GiB | 4.5% |
+| `onnx` int8, CPU | 638 / 906 ms | 5 times (1 at once) | none | 1.7 GiB | 10.5% |
+
+Qwen3-ASR-0.6B on 50 synthetic German sentences (171 s of speech), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Throughput is seconds of speech transcribed per second. vLLM reserves its GPU memory up front, as configured, so that column is a setting and not a need.
+<!-- /results -->
+
+#### Vendor claims, tested
+
+<!-- results:claims -->
+| Vendor claim | Source | Measured here |
+| --- | --- | --- |
+| 2000 times throughput at a concurrency of 128 | Qwen3-ASR-0.6B model card | 304 times on short sentences, 917 times on 30 s recordings, 128 at once |
+| End-to-end synthesis latency as low as 97 ms | Qwen3-TTS model card | First 80 ms of audio, one sentence at a time. 0.6B: 101 ms p50, 122 ms p95, but 58 of 100 sentences had a gap. 1.7B: 101 ms p50, 117 ms p95, but 32 of 100 sentences had a gap |
+
+Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz; the vendor's setup may differ. The gaps are why the application starts with 240 ms of audio instead of 80 ms.
+<!-- /results -->
 
 ## Model choices
 

@@ -105,7 +105,7 @@ Attributes on every span: `backend`, `model_id`, `replica_id`, `batch_size`, `co
 
 `bench/load.py` runs the sweep and writes `runs/load/<time>/`. Unanswered turns count as the slowest, so a percentile can be `null`. Results with `model_id: stub` used `bench/stub_llm.py`: never report them as LLM latency. `--gpu` records utilisation and memory. `bench/tts_speed.py` tests whether speech is made faster than it plays.
 
-`bench/run_all.sh` runs everything inside the GPU image (about 2 h) and skips steps whose result exists; `bench/report.py` rewrites the README tables and `docs/*.svg` from `bench/results`. Never edit those by hand.
+`bench/run_all.sh` runs everything inside the GPU image (about 2 h) and skips steps whose result exists; `bench/report.py` rewrites the README tables and `docs/*.svg` from `bench/results`. Never edit those by hand. The README opens for newcomers: banner, moving clip, `highlights` block, plain-language points, quickstart; details come after. `docs/banner-*.svg` and `docs/demo.webp` are artwork from the demo call, made locally.
 
 Warm up before measuring and say how. State hardware, model revision and exact config for every number. Report results that contradict expectations.
 

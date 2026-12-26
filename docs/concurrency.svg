@@ -25,21 +25,21 @@
 <text x="534.0" y="366.0" text-anchor="middle" fill="#666666" font-size="13">50</text>
 <text x="650.0" y="366.0" text-anchor="middle" fill="#666666" font-size="13">100</text>
 <text x="360.0" y="390.0" text-anchor="middle" fill="#666666" font-size="13">Callers at once</text>
-<path d="M70.0 284.6L186.0 253.4L302.0 228.2L418.0 181.8L534.0 133.9" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="70.0" cy="284.6" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 1,431 ms</title></circle>
-<circle cx="186.0" cy="253.4" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 2,489 ms</title></circle>
-<circle cx="302.0" cy="228.2" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 3,890 ms</title></circle>
-<circle cx="418.0" cy="181.8" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 8,850 ms</title></circle>
-<circle cx="534.0" cy="133.9" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 20,654 ms</title></circle>
+<path d="M70.0 284.6L186.0 253.4L302.0 228.2L418.0 181.8L534.0 133.9" fill="none" stroke="#f04e16" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70.0" cy="284.6" r="5" fill="#f04e16" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 1,431 ms</title></circle>
+<circle cx="186.0" cy="253.4" r="5" fill="#f04e16" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 2,489 ms</title></circle>
+<circle cx="302.0" cy="228.2" r="5" fill="#f04e16" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 3,890 ms</title></circle>
+<circle cx="418.0" cy="181.8" r="5" fill="#f04e16" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 8,850 ms</title></circle>
+<circle cx="534.0" cy="133.9" r="5" fill="#f04e16" stroke="#ffffff" stroke-width="2"><title>Slow (p95): 20,654 ms</title></circle>
 <text x="534.0" y="104.9" text-anchor="end" fill="#191919" font-size="13">Slow (p95), 21 s</text>
 <text x="534.0" y="119.9" text-anchor="end" fill="#666666" font-size="13">beyond here, too many got no answer</text>
-<path d="M70.0 313.6L186.0 300.1L302.0 270.8L418.0 218.6L534.0 156.5L650.0 104.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="70.0" cy="313.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 857 ms</title></circle>
-<circle cx="186.0" cy="300.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 1,088 ms</title></circle>
-<circle cx="302.0" cy="270.8" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 1,828 ms</title></circle>
-<circle cx="418.0" cy="218.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 4,609 ms</title></circle>
-<circle cx="534.0" cy="156.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 13,844 ms</title></circle>
-<circle cx="650.0" cy="104.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 35,065 ms</title></circle>
+<path d="M70.0 313.6L186.0 300.1L302.0 270.8L418.0 218.6L534.0 156.5L650.0 104.0" fill="none" stroke="#12151a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="70.0" cy="313.6" r="5" fill="#12151a" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 857 ms</title></circle>
+<circle cx="186.0" cy="300.1" r="5" fill="#12151a" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 1,088 ms</title></circle>
+<circle cx="302.0" cy="270.8" r="5" fill="#12151a" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 1,828 ms</title></circle>
+<circle cx="418.0" cy="218.6" r="5" fill="#12151a" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 4,609 ms</title></circle>
+<circle cx="534.0" cy="156.5" r="5" fill="#12151a" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 13,844 ms</title></circle>
+<circle cx="650.0" cy="104.0" r="5" fill="#12151a" stroke="#ffffff" stroke-width="2"><title>Typical (p50): 35,065 ms</title></circle>
 <text x="660.0" y="120.0" text-anchor="start" fill="#191919" font-size="13">Typical (p50)</text>
 <text x="660.0" y="135.0" text-anchor="start" fill="#666666" font-size="13">35 s</text>
 </svg>

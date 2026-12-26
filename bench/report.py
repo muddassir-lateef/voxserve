@@ -19,9 +19,9 @@ from typing import Any
 from bench.load import TARGET_MS, percentile
 
 STAGES = (
-    ("asr_ms", "Speech recognition", "#257de0"),
-    ("llm_ms", "LLM, first sentence", "#f47230"),
-    ("tts_ms", "Speech synthesis", "#00b894"),
+    ("asr_ms", "Speech recognition", "#f04e16"),
+    ("llm_ms", "LLM, first sentence", "#12151a"),
+    ("tts_ms", "Speech synthesis", "#2440e6"),
 )
 QUESTIONS = {1: "Greeting and question", 2: "Parcel number, with lookup"}
 RUNTIMES = {
@@ -161,7 +161,7 @@ def concurrency_chart(levels: Sequence[dict[str, Any]]) -> str:
     for i, level in enumerate(levels):
         body.append(text(across(i), bottom + 22, str(level["calls"]), anchor="middle"))
     body.append(text((left + right) / 2, bottom + 46, "Callers at once", anchor="middle"))
-    for p, name, colour in (("p95", "Slow (p95)", "#f47230"), ("p50", "Typical (p50)", "#257de0")):
+    for p, name, colour in (("p95", "Slow (p95)", "#f04e16"), ("p50", "Typical (p50)", "#12151a")):
         found = [(across(i), lv["first_audio_ms"][p]) for i, lv in enumerate(levels)]
         points = [(x, up(value), value) for x, value in found if value is not None]
         if not points:
@@ -213,6 +213,38 @@ def latency(results: Path) -> str:
             "lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of "
             "turn and describes neither, so read the last two rows. The clock starts when the end "
             f"of speech is detected, which takes {silence} ms of silence first.",
+        ]
+    )
+
+
+def highlights(results: Path) -> str:
+    """The few numbers a newcomer should see first, from the same files as the rest."""
+    runs = [read_turns(results / name / "turns.csv") for name in ("demo", "demo_en")]
+    simple, lookup = (
+        max(percentile([t["first_audio_ms"] for t in run if t["turn"] == n], 50) for run in runs)
+        for n in QUESTIONS
+    )
+    sweep = json.loads((results / "sweep/summary.json").read_text("utf-8"))
+    one = next(level for level in sweep["levels"] if level["calls"] == 1)
+    stop = json.loads((results / "cancel.json").read_text("utf-8"))["stop_ms"]["tts"]["p50"]
+    gpu = one["gpu"]["peak_memory_mib"] / 1024
+    head = [ms(simple), f"{gpu:.1f} GiB", ms(stop)]
+    return "\n\n".join(
+        [
+            table(
+                head,
+                [
+                    [
+                        "to the first sound of a simple reply, in German or English",
+                        "of GPU memory for all three models, on one 24 GB card",
+                        "for the voice to stop when it is interrupted",
+                    ]
+                ],
+            ).replace("---", ":---:"),
+            f"Typical values (p50; peak for memory) with one caller, on {sweep['hardware']}. "
+            "The first starts after the 500 ms of silence that end the caller's turn; "
+            f"with a parcel lookup it takes {ms(lookup)}. "
+            "[All results](#results).",
         ]
     )
 
@@ -369,6 +401,7 @@ def main() -> None:
 
     readme = args.readme.read_text("utf-8")
     for name, section in {
+        "highlights": highlights,
         "latency": latency,
         "languages": languages,
         "concurrency": concurrency,

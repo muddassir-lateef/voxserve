@@ -2,11 +2,11 @@
 <rect width="760" height="392" fill="#ffffff"/>
 <text x="24.0" y="32.0" text-anchor="start" fill="#191919" font-size="17" font-weight="600">Where the time to first audio goes</text>
 <text x="24.0" y="53.0" text-anchor="start" fill="#666666" font-size="13">One caller. Each bar is one measured turn, so its parts add up to its total.</text>
-<rect x="24.0" y="71" width="12" height="12" rx="2" fill="#257de0"/>
+<rect x="24.0" y="71" width="12" height="12" rx="2" fill="#f04e16"/>
 <text x="42.0" y="82.0" text-anchor="start" fill="#666666" font-size="13">Speech recognition</text>
-<rect x="193.6" y="71" width="12" height="12" rx="2" fill="#f47230"/>
+<rect x="193.6" y="71" width="12" height="12" rx="2" fill="#12151a"/>
 <text x="211.6" y="82.0" text-anchor="start" fill="#666666" font-size="13">LLM, first sentence</text>
-<rect x="370.4" y="71" width="12" height="12" rx="2" fill="#00b894"/>
+<rect x="370.4" y="71" width="12" height="12" rx="2" fill="#2440e6"/>
 <text x="388.4" y="82.0" text-anchor="start" fill="#666666" font-size="13">Speech synthesis</text>
 <path d="M130.0 104V348" stroke="#e4e4e4"/>
 <text x="130.0" y="366.0" text-anchor="middle" fill="#666666" font-size="13">0 ms</text>
@@ -22,25 +22,25 @@
 <text x="609.0" y="366.0" text-anchor="middle" fill="#666666" font-size="13">1,250 ms</text>
 <text x="24.0" y="124.0" text-anchor="start" fill="#191919" font-size="13" font-weight="600">Greeting and question</text>
 <text x="120.0" y="154.0" text-anchor="end" fill="#666666" font-size="13">Typical (p50)</text>
-<path d="M130.0 138.0H184.0q0.0 0 0.0 0.0V160.0q0 0.0 -0.0 0.0H130.0z" fill="#257de0"><title>Speech recognition: 146 ms</title></path>
-<path d="M186.0 138.0H289.6q0.0 0 0.0 0.0V160.0q0 0.0 -0.0 0.0H186.0z" fill="#f47230"><title>LLM, first sentence: 276 ms</title></path>
-<path d="M291.6 138.0H373.6q4.0 0 4.0 4.0V156.0q0 4.0 -4.0 4.0H291.6z" fill="#00b894"><title>Speech synthesis: 224 ms</title></path>
+<path d="M130.0 138.0H184.0q0.0 0 0.0 0.0V160.0q0 0.0 -0.0 0.0H130.0z" fill="#f04e16"><title>Speech recognition: 146 ms</title></path>
+<path d="M186.0 138.0H289.6q0.0 0 0.0 0.0V160.0q0 0.0 -0.0 0.0H186.0z" fill="#12151a"><title>LLM, first sentence: 276 ms</title></path>
+<path d="M291.6 138.0H373.6q4.0 0 4.0 4.0V156.0q0 4.0 -4.0 4.0H291.6z" fill="#2440e6"><title>Speech synthesis: 224 ms</title></path>
 <text x="385.6" y="154.0" text-anchor="start" fill="#191919" font-size="13">646 ms</text>
 <text x="120.0" y="198.0" text-anchor="end" fill="#666666" font-size="13">Slow (p95)</text>
-<path d="M130.0 182.0H192.5q0.0 0 0.0 0.0V204.0q0 0.0 -0.0 0.0H130.0z" fill="#257de0"><title>Speech recognition: 168 ms</title></path>
-<path d="M194.5 182.0H299.5q0.0 0 0.0 0.0V204.0q0 0.0 -0.0 0.0H194.5z" fill="#f47230"><title>LLM, first sentence: 279 ms</title></path>
-<path d="M301.5 182.0H426.6q4.0 0 4.0 4.0V200.0q0 4.0 -4.0 4.0H301.5z" fill="#00b894"><title>Speech synthesis: 337 ms</title></path>
+<path d="M130.0 182.0H192.5q0.0 0 0.0 0.0V204.0q0 0.0 -0.0 0.0H130.0z" fill="#f04e16"><title>Speech recognition: 168 ms</title></path>
+<path d="M194.5 182.0H299.5q0.0 0 0.0 0.0V204.0q0 0.0 -0.0 0.0H194.5z" fill="#12151a"><title>LLM, first sentence: 279 ms</title></path>
+<path d="M301.5 182.0H426.6q4.0 0 4.0 4.0V200.0q0 4.0 -4.0 4.0H301.5z" fill="#2440e6"><title>Speech synthesis: 337 ms</title></path>
 <text x="438.6" y="198.0" text-anchor="start" fill="#191919" font-size="13">785 ms</text>
 <text x="24.0" y="246.0" text-anchor="start" fill="#191919" font-size="13" font-weight="600">Parcel number, with lookup</text>
 <text x="120.0" y="276.0" text-anchor="end" fill="#666666" font-size="13">Typical (p50)</text>
-<path d="M130.0 260.0H184.1q0.0 0 0.0 0.0V282.0q0 0.0 -0.0 0.0H130.0z" fill="#257de0"><title>Speech recognition: 146 ms</title></path>
-<path d="M186.1 260.0H553.1q0.0 0 0.0 0.0V282.0q0 0.0 -0.0 0.0H186.1z" fill="#f47230"><title>LLM, first sentence: 963 ms</title></path>
-<path d="M555.1 260.0H636.4q4.0 0 4.0 4.0V278.0q0 4.0 -4.0 4.0H555.1z" fill="#00b894"><title>Speech synthesis: 223 ms</title></path>
+<path d="M130.0 260.0H184.1q0.0 0 0.0 0.0V282.0q0 0.0 -0.0 0.0H130.0z" fill="#f04e16"><title>Speech recognition: 146 ms</title></path>
+<path d="M186.1 260.0H553.1q0.0 0 0.0 0.0V282.0q0 0.0 -0.0 0.0H186.1z" fill="#12151a"><title>LLM, first sentence: 963 ms</title></path>
+<path d="M555.1 260.0H636.4q4.0 0 4.0 4.0V278.0q0 4.0 -4.0 4.0H555.1z" fill="#2440e6"><title>Speech synthesis: 223 ms</title></path>
 <text x="648.4" y="276.0" text-anchor="start" fill="#191919" font-size="13">1,332 ms</text>
 <text x="120.0" y="320.0" text-anchor="end" fill="#666666" font-size="13">Slow (p95)</text>
-<path d="M130.0 304.0H185.2q0.0 0 0.0 0.0V326.0q0 0.0 -0.0 0.0H130.0z" fill="#257de0"><title>Speech recognition: 149 ms</title></path>
-<path d="M187.2 304.0H560.6q0.0 0 0.0 0.0V326.0q0 0.0 -0.0 0.0H187.2z" fill="#f47230"><title>LLM, first sentence: 980 ms</title></path>
-<path d="M562.6 304.0H676.0q4.0 0 4.0 4.0V322.0q0 4.0 -4.0 4.0H562.6z" fill="#00b894"><title>Speech synthesis: 306 ms</title></path>
+<path d="M130.0 304.0H185.2q0.0 0 0.0 0.0V326.0q0 0.0 -0.0 0.0H130.0z" fill="#f04e16"><title>Speech recognition: 149 ms</title></path>
+<path d="M187.2 304.0H560.6q0.0 0 0.0 0.0V326.0q0 0.0 -0.0 0.0H187.2z" fill="#12151a"><title>LLM, first sentence: 980 ms</title></path>
+<path d="M562.6 304.0H676.0q4.0 0 4.0 4.0V322.0q0 4.0 -4.0 4.0H562.6z" fill="#2440e6"><title>Speech synthesis: 306 ms</title></path>
 <text x="688.0" y="320.0" text-anchor="start" fill="#191919" font-size="13">1,435 ms</text>
 <path d="M436.5 104V348" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="442.5" y="108.0" text-anchor="start" fill="#666666" font-size="13">Target 800 ms</text>
