@@ -243,3 +243,10 @@ def test_ray_lets_enough_sentences_through_to_fill_the_tts(name: str) -> None:
     """Ray queues requests above its own limit, so the batch would never fill."""
     tts = load_config(CONFIGS / name).tts
     assert tts.scaling.max_ongoing_requests >= tts.model.options["max_parallel"]
+
+
+def test_the_load_config_differs_only_in_partial_transcripts() -> None:
+    demo, load = (load_config(CONFIGS / f"{n}.yaml") for n in ("gpu", "gpu-load"))
+    assert load.session.partial_every_ms is None
+    quiet = demo.session.model_copy(update={"partial_every_ms": None})
+    assert demo.model_copy(update={"session": quiet}) == load

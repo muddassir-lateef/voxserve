@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-1f9e12a`, which predates the fixes below; upload newer source to the pod or rebuild. Phase 3 has started: on 2026-12-26 `configs/gpu.yaml` ran full German calls and short load tests on one A5000 (21.9 of 24.5 GB used at 10 callers). Those were checks, not benchmarks. Open: one caller is just above 800 ms, and beyond about 5 callers the models compete for the card. `configs/gpu-2b.yaml` and `configs/cpu-batching.yaml` have not been run through the app.
+**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-1f9e12a`, which predates the fixes below; upload newer source to the pod or rebuild. Phase 3 has started: on 2026-12-26 `configs/gpu.yaml` ran full German calls and short load tests on one A5000 (21.9 of 24.5 GB used at 10 callers). Those were checks, not benchmarks. One caller is typically under 800 ms; turns that look a parcel up are not. Open: from 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. Sweep with `configs/gpu-load.yaml`. `configs/cpu-batching.yaml` has not been run through the app.
 
 ## Commands
 
@@ -153,3 +153,5 @@ Found while scaffolding:
 16. **Load one GPU model at a time** (`_gpu.py`). vLLM sizes its cache from the memory in use on the whole card.
 17. **The GPU image is built on a RunPod pod with kaniko** (`docker/build_on_pod.sh`), never on the laptop: the connection is too slow. Its torch needs CUDA 13, so pick a host whose driver supports that. vLLM's warning that FlashInfer kernels are missing is harmless on the A5000 (Ampere), where it uses FlashAttention; on newer cards install them.
 18. **The first start on a new GPU machine takes about 5 minutes.** vLLM and torch compile kernels and cache them on that machine; the 4B LLM's engine alone took 151 s. It is not a hang.
+19. **Limits hide in front of the model.** Ray's `max_ongoing_requests` (our default: 8) and Python's shared thread pool (5 threads in a one-CPU replica) each kept the speech batch nearly empty while the card looked busy. Before blaming the GPU, compare the batch size inside the loop with the number of callers.
+20. **Check the LLM after changing the instructions** with `bench/llm_check.py`. The 4B once announced lookups without making them and invented a status.

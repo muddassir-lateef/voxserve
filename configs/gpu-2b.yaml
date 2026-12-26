@@ -1,7 +1,5 @@
-# GPU run on one 24 GB card: gpu.yaml with a smaller LLM, if memory is tight.
-#
-# NOT YET RUN. The memory shares are planned from the size of the weights and must
-# be checked on the card. Ray's num_gpus only schedules; gpu_memory_utilization is
+# GPU run on one 24 GB card: gpu.yaml with a smaller LLM. Faster, but not used: with
+# the current instructions it stopped looking parcels up (bench/llm_check.py). Ray's num_gpus only schedules; gpu_memory_utilization is
 # what limits a vLLM engine, and nothing limits the TTS.
 session:
   language: German
@@ -45,4 +43,4 @@ tts: # 4.5 GB of weights
     model_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
     revision: 0c0e3051f131929182e2c023b9537f8b1c68adfe
     requires: [streaming]
-    options: { device: cuda, dtype: bfloat16, max_parallel: 16, compiled: true }
+    options: { device: cuda, dtype: bfloat16, max_parallel: 16, compiled: true, first_chunk_frames: 3 }
