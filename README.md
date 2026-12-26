@@ -58,6 +58,21 @@ The p95 first misses 800 ms at **1 caller**, the lowest level tested.
 | 100 | 35,065 ms | no answer | 160 of 200 | 156 of 200 | 53% | 23.4 GiB | 1 |
 <!-- /results -->
 
+## Interruptions
+
+When the caller talks over the agent, or goes on after a pause, the work in progress is cancelled. This is how long each model kept going after the app decided to stop:
+
+<!-- results:interruptions -->
+| Model interrupted while working | Times | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- |
+| Speech synthesis | 110 | 52 ms | 140 ms | 197 ms |
+| LLM | 155 | 6 ms | 9 ms | 14 ms |
+
+Measured with one caller on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
+<!-- /results -->
+
+The app decides 160 ms after the caller starts to speak, so that a cough does not end a reply. For speech synthesis the time ends when the model has dropped the sentence. For the LLM it ends when the engine has been told to abort, and vLLM may still finish the step it is in.
+
 ## Backend comparison
 
 <!-- results:backends -->
@@ -105,14 +120,16 @@ On a CPU the LLM comes from a hosted endpoint, because a laptop cannot serve one
 
 ### GPU
 
-The same code with a different config file. The image is on Docker Hub, needs a 24 GB card with a CUDA 13 driver, and is started from a shell inside it:
+The same code with a different config file. The image `muddassirlateef/voxserve:gpu-6216035` on Docker Hub needs a 24 GB card with a CUDA 13 driver. From a shell inside it:
 
 ```bash
 python -m voxserve.app --config configs/gpu.yaml       # the demo, with live transcripts
 python -m voxserve.app --config configs/gpu-load.yaml  # without them, for load tests
 ```
 
-The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels.
+The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image is older than the benchmark scripts, so clone this repository inside it to repeat the measurements.
+
+![The Ray dashboard with all five deployments healthy, one replica each](docs/ray-dashboard.png)
 
 ## Model choices
 
@@ -120,7 +137,7 @@ All selected models are open-weight under Apache 2.0.
 
 | Leg | Model | Why |
 |---|---|---|
-| ASR | `Qwen/Qwen3-ASR-1.7B` | Native streaming (vLLM only), German support |
+| ASR | `Qwen/Qwen3-ASR-1.7B` | Transcribes while the caller is still speaking (vLLM backend only), German support |
 | LLM | `Qwen/Qwen3.5-4B` | Leaves room for the other two models on a 24 GB card |
 | TTS | `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` | German support; the vendor reports a lower German word error rate for it than for the 0.6B |
 | VAD | Silero VAD (ONNX) | Small and runs on a CPU |
@@ -144,6 +161,7 @@ Considered and rejected:
 - **Unanswered turns count as the slowest**, so a percentile can read "no answer". Each reply has a limit of 60 seconds.
 - **An audible gap** is more than 100 ms of silence inside a reply because speech arrived late.
 - **Warm-up:** every backend warms up when it loads. Load tests then discard one full call. The speech recognition comparison discards five clips and one full batch. The speech synthesis test discards one sentence.
+- **Interruptions** are a caller talking over a reply 50 times, and 50 questions with a pause of 0.45 to 0.8 seconds in the middle. Pauses inside the synthetic speech add more, and every model that was cancelled while working counts.
 - **Percentiles** use the nearest rank, so each one is a value that was measured.
 - **Word error rate** ignores case and punctuation, and treats "vier sieben eins eins" and "4711" as equal.
 
