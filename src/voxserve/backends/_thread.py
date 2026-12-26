@@ -19,10 +19,14 @@ async def stream_in_thread[T](
     Closing this generator sets `stop` and waits for the thread to finish, so
     once `aclose` returns the model is idle. `work` must check `stop` between
     steps; the longest single step bounds the cancellation latency.
+
+    Each call has a thread of its own. The loop's shared pool is sized by CPUs:
+    in a Ray replica with one CPU it ran 5 calls, and the rest waited unseen.
     """
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[T | _Done] = asyncio.Queue()
     stop = threading.Event()
+    idle = asyncio.Event()
 
     def run() -> None:
         error: BaseException | None = None
@@ -35,8 +39,9 @@ async def stream_in_thread[T](
         except BaseException as exc:
             error = exc
         loop.call_soon_threadsafe(queue.put_nowait, _Done(error))
+        loop.call_soon_threadsafe(idle.set)
 
-    thread = loop.run_in_executor(None, run)
+    threading.Thread(target=run, daemon=True).start()
     try:
         while not isinstance(item := await queue.get(), _Done):
             yield item
@@ -44,4 +49,4 @@ async def stream_in_thread[T](
             raise item.error
     finally:
         stop.set()
-        await asyncio.shield(thread)
+        await idle.wait()

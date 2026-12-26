@@ -1,13 +1,15 @@
 import asyncio
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import numpy as np
 import pytest
 
 from voxserve.backends._codec import SAMPLES_PER_FRAME, Chunking, speak
+from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.tts_transformers import (
     Options,
     Stopped,
@@ -109,3 +111,20 @@ def test_stopping_ends_running_and_waiting_generations() -> None:
 def test_model_errors_reach_the_caller() -> None:
     with pytest.raises(ValueError, match="boom"):
         asyncio.run(collect(FakePackage(fail=True), 20))
+
+
+def test_streams_do_not_queue_for_the_shared_thread_pool() -> None:
+    together = threading.Barrier(12)
+
+    def work(stop: threading.Event) -> Generator[int]:
+        together.wait(timeout=2)  # breaks unless all 12 run at once
+        yield 1
+
+    async def one() -> list[int]:
+        return [n async for n in stream_in_thread(work)]
+
+    async def scenario() -> list[list[int]]:
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
+        return await asyncio.gather(*(one() for _ in range(12)))
+
+    assert asyncio.run(scenario()) == [[1]] * 12
