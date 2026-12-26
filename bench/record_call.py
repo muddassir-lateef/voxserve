@@ -52,9 +52,11 @@ INJECTED = """
     const c = this.context, at = Math.max(when, c.currentTime);
     // One clock reading per context: a new one per sound would jitter.
     c.__zero ??= wall() - c.currentTime * 1000;
-    this.__entry = { who: this.__caller ? "caller" : "agent", rate: this.buffer.sampleRate,
+    this.__entry = {
+      who: this.__caller ? "caller" : "agent", rate: this.buffer.sampleRate, seen: wall(),
       start: c.__zero + at * 1000, stop: null, drift: wall() - c.currentTime * 1000 - c.__zero,
-      data: Array.from(this.buffer.getChannelData(0), (x) => Math.round(x * 32767)) };
+      data: Array.from(this.buffer.getChannelData(0), (x) => Math.round(x * 32767)),
+    };
     log.push(this.__entry);
     return start.call(this, when);
   };
