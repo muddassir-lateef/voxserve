@@ -268,9 +268,11 @@ class CallSession:
                 sentences.put_nowait((sentence, time.time_ns()))
             if not calls:
                 break
-            messages.append(_assistant_message(text, calls))
-            for call in calls:
-                messages.append(await self._run_tool(call))
+            results = [await self._run_tool(call) for call in calls]
+            messages += [assistant_message(text, calls), *results]
+            # Remember the lookup too. If the model only sees its earlier answers, it
+            # learns to answer without looking anything up, and invents a status.
+            self._history += [assistant_message("", calls), *results]
         trace.stage("llm.complete", by, since_ns=began)
         await self._event("llm.complete")
         sentences.put_nowait(None)
@@ -324,7 +326,7 @@ class CallSession:
         )
 
 
-def _assistant_message(text: str, calls: list[ToolCall]) -> Mapping[str, Any]:
+def assistant_message(text: str, calls: list[ToolCall]) -> Mapping[str, Any]:
     return {
         "role": "assistant",
         "content": text or None,

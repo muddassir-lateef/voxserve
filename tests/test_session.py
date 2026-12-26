@@ -153,6 +153,23 @@ def test_tool_results_go_back_to_the_model() -> None:
     asyncio.run(scenario())
 
 
+def test_later_turns_know_what_was_looked_up() -> None:
+    """Otherwise the model sees answers without lookups, and starts to invent them."""
+
+    async def scenario() -> None:
+        wants = LlmChunk(tool_call=ToolCall("c1", "lookup_parcel", {"tracking_number": "4711"}))
+        models = FakeModels([[wants], say("Heute."), say("Gern.")])
+        call, _ = new_call(models)
+        for _ in range(2):
+            await speak(call)
+            await call.wait_for_turn()
+        _, *history = models.requests[-1].messages
+        assert [m["role"] for m in history] == ["user", "assistant", "tool", "assistant", "user"]
+        assert history[1]["tool_calls"][0]["id"] == history[2]["tool_call_id"] == "c1"
+
+    asyncio.run(scenario())
+
+
 def test_an_endless_tool_loop_is_cut_off() -> None:
     async def scenario() -> None:
         wants = LlmChunk(tool_call=ToolCall("c", "nonsense", {}))

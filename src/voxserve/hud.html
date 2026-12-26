@@ -186,8 +186,8 @@ function onEvent(e) {
   if (e.name === "asr.final") {
     turn.asr = e.ms;
     const before = turns.at(-2);
-    // The caller had only paused: this transcript includes the previous one.
-    if (before?.outcome === "Caller went on") before.heard?.remove();
+    // The caller had only paused: this transcript includes the previous one, and the reply was never heard.
+    if (before?.outcome === "Caller went on") { before.heard?.remove(); before.said?.remove(); }
     turn.heard = hear(d.text);
     turn.heard.classList.remove("partial");
     hearing = null;

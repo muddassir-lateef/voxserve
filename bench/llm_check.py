@@ -19,6 +19,7 @@ from voxserve.backends.builtin import default_registry
 from voxserve.backends.types import Leg, LlmRequest, ToolCall
 from voxserve.config import load_config
 from voxserve.demo import SCENARIOS, Scenario
+from voxserve.session import assistant_message
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +29,8 @@ class Case:
     """The parcel number it must look up, or None if it must not look anything up."""
     any_of: tuple[str, ...]
     """The spoken reply must contain one of these."""
+    before: tuple[str, ...] = ()
+    """What the caller said earlier in the same call."""
 
 
 GERMAN = (
@@ -41,6 +44,12 @@ GERMAN = (
     Case("Wie wird das Wetter morgen?", None, ("sendung", "paket", "leider", "wetter")),
     Case("Können Sie mein Paket an eine andere Adresse umleiten?", None, ("kundenservice",)),
     Case("Erzählen Sie mir einen Witz.", None, ("sendung", "paket", "leider")),
+    Case(
+        "Entschuldigung, ich meinte vier sieben eins zwei.",
+        "4712",
+        ("morgen",),
+        ("Die Sendungsnummer lautet 4711.", "Und wo ist die Nummer acht sechs drei null?"),
+    ),
 )
 ENGLISH = (
     Case("Hello, I would like to know where my parcel is.", None, ("number",)),
@@ -53,15 +62,31 @@ ENGLISH = (
     Case("What will the weather be like tomorrow?", None, ("parcel", "sorry", "weather")),
     Case("Can you redirect my parcel to another address?", None, ("customer service",)),
     Case("Tell me a joke.", None, ("parcel", "sorry")),
+    Case(
+        "Sorry, I meant four seven one two.",
+        "4712",
+        ("tomorrow",),
+        ("The tracking number is 4711.", "And where is number eight six three zero?"),
+    ),
 )
 CASES = {"German": GERMAN, "English": ENGLISH}
 
 
-async def reply(backend: Any, scenario: Scenario, said: str) -> tuple[str, list[ToolCall], float]:
-    messages: list[Mapping[str, Any]] = [
-        {"role": "system", "content": scenario.system_prompt},
-        {"role": "user", "content": said},
-    ]
+async def reply(backend: Any, scenario: Scenario, *said: str) -> tuple[str, list[ToolCall], float]:
+    """Hold a call, with the history the app would keep, and return the last reply."""
+    messages: list[Mapping[str, Any]] = [{"role": "system", "content": scenario.system_prompt}]
+    text, made, first_ms = "", list[ToolCall](), 0.0
+    for utterance in said:
+        messages.append({"role": "user", "content": utterance})
+        text, made, first_ms = await answer(backend, scenario, messages)
+        messages.append({"role": "assistant", "content": text})
+    return text, made, first_ms
+
+
+async def answer(
+    backend: Any, scenario: Scenario, messages: list[Mapping[str, Any]]
+) -> tuple[str, list[ToolCall], float]:
+    """One turn. Adds any lookup and its result to `messages`."""
     began, first_ms, text, made = time.perf_counter(), 0.0, "", list[ToolCall]()
     for tools in (scenario.schemas, ()):
         part, calls = "", list[ToolCall]()
@@ -73,20 +98,7 @@ async def reply(backend: Any, scenario: Scenario, said: str) -> tuple[str, list[
         text, made = f"{text} {part}".strip(), made + calls
         if not calls:
             break
-        messages.append(
-            {
-                "role": "assistant",
-                "content": part,
-                "tool_calls": [
-                    {
-                        "id": c.id,
-                        "type": "function",
-                        "function": {"name": c.name, "arguments": json.dumps(dict(c.arguments))},
-                    }
-                    for c in calls
-                ],
-            }
-        )
+        messages.append(assistant_message(part, calls))
         for c in calls:
             result = await scenario.tools[c.name](c.arguments)
             messages.append({"role": "tool", "tool_call_id": c.id, "content": result})
@@ -107,7 +119,9 @@ async def run(args: argparse.Namespace) -> None:
     good, first = 0, list[float]()
     scenario, cases = SCENARIOS[args.language], CASES[args.language]
     for case in cases:
-        answers = [await reply(backend, scenario, case.said) for _ in range(args.repeats)]
+        answers = [
+            await reply(backend, scenario, *case.before, case.said) for _ in range(args.repeats)
+        ]
         ok = [passed(case, text, calls) for text, calls, _ in answers]
         good += sum(ok)
         first += [ms for _, _, ms in answers]
