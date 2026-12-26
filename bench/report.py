@@ -210,8 +210,10 @@ def latency(results: Path) -> str:
             "![Latency budget](docs/latency-budget.svg)",
             table(["Stage", "p50", "p95", "p99"], rows),
             f"{level['turns']} turns, one call at a time, on {sweep['hardware']}. The stages are "
-            "ranked separately, so a column does not add up. The clock starts when the end of "
-            f"speech is detected, which takes {silence} ms of silence first.",
+            "ranked separately, so a column does not add up. Half of the turns need a parcel "
+            "lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of "
+            "turn and describes neither, so read the last two rows. The clock starts when the end "
+            f"of speech is detected, which takes {silence} ms of silence first.",
             "With live transcripts on, as in the demo (`configs/gpu.yaml`): "
             f"{ms(demo['first_audio_ms']['p50'])} p50 and "
             f"{ms(demo['first_audio_ms']['p95'])} p95 over {demo['turns']} turns.",
@@ -281,8 +283,12 @@ def claims(results: Path) -> str:
     spoken = []
     for size in ("0.6b", "1.7b"):
         lines = (results / f"tts_claim_{size}.jsonl").read_text("utf-8").splitlines()
-        first = json.loads(lines[-1])["first_audio_ms"]
-        spoken.append(f"{size.upper()}: {first['p50']} ms p50, {first['p95']} ms p95")
+        level = json.loads(lines[-1])
+        first = level["first_audio_ms"]
+        spoken.append(
+            f"{size.upper()}: {first['p50']} ms p50, {first['p95']} ms p95, but "
+            f"{level['sentences_with_gaps']} of {level['sentences']} sentences had a gap"
+        )
     head = ["Vendor claim", "Source", "Measured here"]
     rows = [
         [
@@ -294,10 +300,14 @@ def claims(results: Path) -> str:
         [
             "End-to-end synthesis latency as low as 97 ms",
             "Qwen3-TTS model card",
-            f"First audio, one sentence at a time. {'. '.join(spoken)}",
+            f"First 80 ms of audio, one sentence at a time. {'. '.join(spoken)}",
         ],
     ]
-    note = f"Measured on {asr['hardware']}. The vendor's hardware is different."
+    note = (
+        f"Measured on {asr['hardware']}; the vendor's setup may differ. "
+        "The gaps are why the application starts with "
+        "240 ms of audio instead of 80 ms."
+    )
     return f"{table(head, rows)}\n\n{note}"
 
 

@@ -2,7 +2,7 @@
 
 A real-time German voice agent whose speech recognition, language and speech synthesis models are self-hosted behind a single Ray Serve application, with every stage of a turn traced and load-tested.
 
-> **Status: in development.** The CPU pipeline completes German calls end to end, but nothing has been benchmarked yet. Sections marked TODO are stubs. This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
+> This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
 
 **Demo video:** TODO (2 to 3 minutes, live German call with the latency HUD)
 
@@ -68,7 +68,14 @@ On a CPU the LLM comes from a hosted endpoint, because a laptop cannot serve one
 
 ### GPU
 
-TODO: the same code with a different config file.
+The same code with a different config file. The image is on Docker Hub, needs a 24 GB card with a CUDA 13 driver, and is started from a shell inside it:
+
+```bash
+python -m voxserve.app --config configs/gpu.yaml       # the demo, with live transcripts
+python -m voxserve.app --config configs/gpu-load.yaml  # without them, for load tests
+```
+
+The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels.
 
 ## Model choices
 
@@ -93,15 +100,25 @@ Considered and rejected:
 
 ## Hardware and methodology
 
-TODO: hardware, model revisions, exact configs, warmup procedure and sample counts for every number above. `bench/run_all.sh` will regenerate every figure.
+`HARDWARE="..." bench/run_all.sh` regenerates every number and both charts from scratch, inside the GPU image. The raw results, with the exact config and model revisions of each run, are in [`bench/results`](bench/results).
+
+- **Test audio** is spoken by the TTS model itself: [50 German sentences](bench/corpus_de.txt) for speech recognition, and two caller turns for the calls. Every request gets its own inaudible noise, because vLLM caches audio it has seen and would otherwise answer replays from the cache.
+- **Calls** are streamed at speaking speed over a WebSocket, from the same machine. A caller asks where a parcel is, waits for the reply, then gives the number. At each level, callers start within 5 seconds of each other, and the level repeats until it has at least 100 turns.
+- **Unanswered turns count as the slowest**, so a percentile can read "no answer". Each reply has a limit of 60 seconds.
+- **An audible gap** is more than 100 ms of silence inside a reply because speech arrived late.
+- **Warm-up:** every backend warms up when it loads. Load tests then discard one full call. The speech recognition comparison discards five clips and one full batch. The speech synthesis test discards one sentence.
+- **Percentiles** use the nearest rank, so each one is a value that was measured.
+- **Word error rate** ignores case and punctuation, and treats "vier sieben eins eins" and "4711" as equal.
 
 ## Limitations
 
-TODO: complete once measured. Already known:
-
-- Results will come from one rented GPU, so they show several replicas sharing a card, not scaling across machines.
-- Qwen3-ASR streaming on vLLM supports neither batching nor timestamps.
-- Test audio is synthetic, so error rates will not represent real telephone speech.
+- One rented GPU and one replica per model. The results show three models sharing a card, not scaling across machines.
+- The card serves one caller smoothly. From five callers on, replies contain audible gaps.
+- The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
+- Every caller says the same two sentences, and the reply times do not include a real network.
+- The backend comparison uses the 0.6B speech recognition model, because the ONNX export exists only in that size. The application uses the 1.7B.
+- Qwen3-ASR gives no word timestamps on vLLM. Only the `transformers` backend does, with a separate aligner model.
+- The microphone page has only been tested with simulated audio, and no real voice was part of any measurement.
 
 ## Licence
 
