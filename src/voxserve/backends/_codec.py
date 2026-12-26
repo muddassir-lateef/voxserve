@@ -19,11 +19,11 @@ class Chunking:
     first: int
     """Frames in the first chunk: fewer means sooner, but less of a buffer."""
     most: int
-    """Chunks grow by half up to this size. A big second chunk would take longer
-    to make than the small first one takes to play."""
+    """Chunks grow by one frame up to this size. A big second chunk would take
+    longer to make than the small first one takes to play."""
 
     def after(self, size: int) -> int:
-        return min(self.most, size + max(1, size // 2))
+        return min(self.most, size + 1)
 
 
 def speak[F](

@@ -31,7 +31,8 @@ def test_chunks_join_into_the_whole_utterance(count: int) -> None:
     assert np.array_equal(np.concatenate([p.audio for p in parts]), whole.audio)
     assert [p.is_final for p in parts] == [False] * (len(parts) - 1) + [True]
     if count == 100:
-        assert [len(p.audio) // SAMPLES_PER_FRAME for p in parts[:6]] == [4, 6, 9, 12, 12, 12]
+        frames = [len(p.audio) // SAMPLES_PER_FRAME for p in parts]
+        assert frames[:10] == [4, 5, 6, 7, 8, 9, 10, 11, 12, 12]
 
 
 class FakePackage(TransformersTts):
