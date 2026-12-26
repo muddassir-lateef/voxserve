@@ -311,6 +311,19 @@ def claims(results: Path) -> str:
     return f"{table(head, rows)}\n\n{note}"
 
 
+def interruptions(results: Path) -> str:
+    run = json.loads((results / "cancel.json").read_text("utf-8"))
+    legs = {"tts": "Speech synthesis", "llm": "LLM", "asr": "Speech recognition"}
+    rows = [
+        [name, str(run["stop_ms"][leg]["count"])]
+        + [ms(run["stop_ms"][leg][p]) for p in ("p50", "p95", "p99")]
+        for leg, name in legs.items()
+        if leg in run["stop_ms"]
+    ]
+    head = ["Model interrupted while working", "Times", "p50", "p95", "p99"]
+    return f"{table(head, rows)}\n\nMeasured with one caller on {run['hardware']}."
+
+
 def fill(readme: str, name: str, content: str) -> str:
     pattern = rf"(<!-- results:{name} -->\n).*?(\n<!-- /results -->)"
     filled, count = re.subn(
@@ -334,6 +347,7 @@ def main() -> None:
         "concurrency": concurrency,
         "backends": backends,
         "claims": claims,
+        "interruptions": interruptions,
     }.items():
         readme = fill(readme, name, section(args.results))
     sweep = json.loads((args.results / "sweep/summary.json").read_text("utf-8"))

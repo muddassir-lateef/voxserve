@@ -24,6 +24,8 @@ UTTERANCES = {
     "3_interrupt": "Moment, eine Frage noch. Kann es auch ein Nachbar annehmen?",
     "4_unknown": "Ich habe noch eine Sendung, die Nummer ist neun neun neun neun.",
     "5_off_topic": "Können Sie mir sagen, wie das Wetter morgen wird?",
+    "6_correction": "Entschuldigung, ich meinte vier sieben eins zwei.",
+    "7_goodbye": "Vielen Dank für Ihre Hilfe. Auf Wiederhören!",
 }
 
 

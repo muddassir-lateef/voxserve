@@ -73,7 +73,7 @@ files = ["src", "tests", "bench"]
 
 # Runtimes live in their own environments and ship few or no types.
 [[tool.mypy.overrides]]
-module = ["fastapi.*", "huggingface_hub.*", "onnxruntime.*", "qwen_tts.*", "ray.*", "tokenizers.*", "torch.*", "transformers.*", "vllm.*", "websockets.*"]
+module = ["fastapi.*", "huggingface_hub.*", "imageio_ffmpeg.*", "onnxruntime.*", "playwright.*", "qwen_tts.*", "ray.*", "tokenizers.*", "torch.*", "transformers.*", "vllm.*", "websockets.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

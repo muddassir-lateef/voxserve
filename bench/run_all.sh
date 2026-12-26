@@ -62,7 +62,7 @@ load() { # load <name> <config> <levels>
 }
 
 # Test audio, spoken by the TTS model.
-[[ -e runs/caller/5_off_topic.wav ]] ||
+[[ -e runs/caller/7_goodbye.wav ]] ||
     "$venvs/tts/bin/python" -m bench.make_audio --config configs/gpu.yaml --out runs/caller
 [[ -e runs/corpus/corpus.json ]] ||
     "$venvs/tts/bin/python" -m bench.make_corpus --config configs/gpu.yaml --out runs/corpus
@@ -100,5 +100,14 @@ speed tts_claim_0.6b.jsonl --parallel 1 --rounds 100 --first-chunk-frames 1 \
 # The whole application: the sweep, and the demo config with live transcripts.
 load sweep configs/gpu-load.yaml 1,5,10,20,50,100
 load demo configs/gpu.yaml 1
+
+# How fast the models stop when the caller interrupts.
+if [[ -e $out/cancel.json ]]; then echo "have cancel.json"; else
+    echo "$(date +%T) cancel.json"
+    start_app configs/gpu.yaml
+    "$venvs/main/bin/python" -m bench.cancel --hardware "$HARDWARE" --out "$out/cancel.json" \
+        runs/caller/1_where.wav runs/caller/3_interrupt.wav
+    stop_app
+fi
 
 "$venvs/main/bin/python" -m bench.report
