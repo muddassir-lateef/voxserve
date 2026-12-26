@@ -16,9 +16,15 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from voxserve.backends._codec import SAMPLE_RATE, Chunking, speak
+from voxserve.backends._codec import LEFT_CONTEXT, SAMPLE_RATE, Chunking, speak
 from voxserve.backends._gpu import one_load_at_a_time
-from voxserve.backends._qwen_tts_fast import PromptReady, Sampling, Talker, stop_at_the_prompt
+from voxserve.backends._qwen_tts_fast import (
+    Decoder,
+    PromptReady,
+    Sampling,
+    Talker,
+    stop_at_the_prompt,
+)
 from voxserve.backends._rows import Rows
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
@@ -120,12 +126,15 @@ class TransformersTts:
 
         talker = self._tts.model.talker
         self._rows: Rows | None = None
+        self._fast_decoder: Decoder | None = None
         if opts.compiled:
             sampling = Sampling.of(self._tts._merge_generate_kwargs())
             stop_at_the_prompt(talker)
             model = Talker(self._tts.model, sampling, opts.max_parallel)
             model.warm_up(self._prompt(TtsRequest("Hallo.", "German", self._voice)))
             self._rows = Rows(model, opts.max_parallel)
+            largest = LEFT_CONTEXT + max(opts.first_chunk_frames, opts.chunk_frames)
+            self._fast_decoder = Decoder(self._tts.model.speech_tokenizer, largest)
             # Python hands its lock between threads every 5 ms by default, long
             # compared with one model step. Decoding would stall the talker.
             sys.setswitchinterval(0.0002)
@@ -225,6 +234,9 @@ class TransformersTts:
     def _decode(self, frames: Any) -> Pcm:
         import torch
 
+        if self._fast_decoder and len(frames) <= self._fast_decoder.size:
+            audio: Pcm = self._fast_decoder(frames)
+            return audio
         codes = frames if isinstance(frames, torch.Tensor) else torch.stack(list(frames))
         [audio], rate = self._tts.model.speech_tokenizer.decode([{"audio_codes": codes}])
         assert rate == SAMPLE_RATE

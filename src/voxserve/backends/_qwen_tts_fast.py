@@ -6,6 +6,7 @@ This runs the same layers with the same weights in the same order. For a single
 sentence in float32 it produces the package's codes exactly.
 """
 
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -292,3 +293,26 @@ class Talker:
             _EachAtItsOwn(self._cache, rows, at),
         )
         return hidden, self._first_code_chances(hidden, used, chosen)
+
+
+class Decoder:
+    """Turns up to `size` frames into sound, compiled for exactly that many."""
+
+    def __init__(self, speech_tokenizer: Any, size: int) -> None:
+        import torch
+
+        self.size = size
+        self._decoder = speech_tokenizer.model.decoder
+        self._run = torch.compile(self._decoder.forward, dynamic=False)
+        self._turn = threading.Lock()
+        """One at a time: decoding callers must not crowd out the generation loop."""
+
+    def __call__(self, frames: Sequence[Any]) -> Any:
+        import torch
+
+        with self._turn, torch.inference_mode():
+            codes = torch.stack(list(frames))
+            # The decoder is causal, so padding on the right does not alter what is kept.
+            codes = torch.nn.functional.pad(codes, (0, 0, 0, self.size - len(frames)))
+            sound = self._run(codes.T[None])[0, 0]
+            return sound[: len(sound) // self.size * len(frames)].float().cpu().numpy()
