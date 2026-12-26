@@ -2,9 +2,10 @@ import math
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import yaml
 
-from bench.load import Playback, Turn, first_over_target, percentile, summarise, turns_of
+from bench.load import Playback, Turn, first_over_target, fresh, percentile, summarise, turns_of
 from voxserve.config import load_config
 
 CONFIGS = Path(__file__).parents[1] / "configs"
@@ -78,3 +79,11 @@ def test_playback_finds_the_silence_a_caller_would_hear() -> None:
     playback.event({"name": "vad.speech_end", "turn": 2})
     playback.audio(second, 60.0)  # the caller's own turn is not a gap
     assert playback.silence_ms == {1: 250.0}
+
+
+def test_replayed_audio_differs_inaudibly() -> None:
+    pcm = np.array([-32768, 0, 1000, 32767] * 100, dtype="<i2").tobytes()
+    first, second = fresh(pcm), fresh(pcm)
+    assert first != second
+    heard, spoken = (np.frombuffer(b, "<i2").astype(int) for b in (first, pcm))
+    assert abs(heard - spoken).max() <= 1

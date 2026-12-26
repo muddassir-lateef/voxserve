@@ -7,7 +7,8 @@ the runtime. Without Ray, so it measures the runtime and not the application.
 
 Latency: one clip at a time. Throughput: `parallel` clips at a time, as seconds of
 speech transcribed per second. Warm-up: the backend's own, then five clips and one
-full batch, all discarded.
+full batch, all discarded. Every request gets its own inaudible noise, because vLLM
+caches audio it has seen and would otherwise answer repeated clips from the cache.
 """
 
 import argparse
@@ -115,8 +116,13 @@ def join_clips(audio: Sequence[Pcm], seconds: float) -> list[Pcm]:
     return [*joined, np.concatenate(part)]
 
 
+def request(audio: Pcm) -> AsrRequest:
+    noise = np.random.default_rng().integers(-1, 2, len(audio)) / 32768
+    return AsrRequest((audio + noise).astype(np.float32), RATE_IN, "German")
+
+
 async def transcribe(backend: BoundBackend[Any, Any], audio: Pcm) -> str:
-    chunks = [c async for c in backend.infer(AsrRequest(audio, RATE_IN, "German"))]
+    chunks = [c async for c in backend.infer(request(audio))]
     return str(chunks[-1].text)
 
 
@@ -139,7 +145,7 @@ async def throughput(
         await asyncio.gather(*(one(clip) for clip in todo))
     else:
         for batch in batched(todo, parallel):
-            await backend.infer_batch([AsrRequest(a, RATE_IN, "German") for a in batch])
+            await backend.infer_batch([request(a) for a in batch])
     return sum(map(len, todo)) / RATE_IN / (time.perf_counter() - began)
 
 

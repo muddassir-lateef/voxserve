@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 
 from voxserve.client import RATE_OUT, call, read_wav
 
@@ -130,6 +131,17 @@ def first_over_target(levels: Sequence[dict[str, Any]]) -> int | None:
     return None
 
 
+def fresh(pcm: bytes) -> bytes:
+    """The same recording with inaudible noise, so no two are identical.
+
+    vLLM caches audio it has seen. Real callers never repeat themselves exactly, so
+    replaying a file would measure the cache.
+    """
+    samples = np.frombuffer(pcm, "<i2").astype(np.int32)
+    noise = np.random.default_rng().integers(-1, 2, len(samples))
+    return np.clip(samples + noise, -32768, 32767).astype("<i2").tobytes()
+
+
 async def one_call(
     url: str, audio: Sequence[bytes], calls: int, number: int, delay_s: float, timeout_s: float
 ) -> list[Turn]:
@@ -145,7 +157,7 @@ async def one_call(
     try:
         await call(
             url,
-            audio,
+            [fresh(pcm) for pcm in audio],
             interrupt_after_s=None,
             timeout_s=timeout_s,
             on_event=on_event,
@@ -203,6 +215,7 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
         "target_ms": TARGET_MS,
         "turn_timeout_s": args.timeout,
         "ramp_s": args.ramp,
+        "audio": "every call has its own inaudible noise, so vLLM cannot reuse cached audio",
         "recordings": [path.name for path in args.files],
         "config": config,
         "levels": [],
