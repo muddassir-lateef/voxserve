@@ -4,7 +4,9 @@ A real-time voice agent in German and English whose speech recognition, language
 
 > This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
 
-**Demo video:** TODO (about 3 minutes: one call in English and one in German on the live page)
+[![Demo video: a call on the live page, with the time each model took](docs/demo-video.jpg)](https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4)
+
+**[Demo video](https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4)** (3 minutes, 35 MB): one call in English and one in German, uncut and in real time, recorded on one rented RTX A5000. The callers' voices are computer-generated.
 
 ```mermaid
 flowchart LR
