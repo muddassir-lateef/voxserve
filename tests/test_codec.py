@@ -41,6 +41,7 @@ class FakePackage(TransformersTts):
         self._opts = Options(max_parallel=max_parallel)
         self._running = _Generation()
         self._slots = _Slots(max_parallel)
+        self._rows = None
         self.fail = fail
         self.active = self.most = 0
         self.lock = threading.Lock()

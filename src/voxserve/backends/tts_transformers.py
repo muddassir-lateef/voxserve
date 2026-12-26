@@ -8,6 +8,7 @@ import asyncio
 import sys
 import threading
 from collections.abc import AsyncGenerator, Generator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from queue import SimpleQueue
 from typing import Any
@@ -17,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from voxserve.backends._codec import SAMPLE_RATE, Chunking, speak
 from voxserve.backends._gpu import one_load_at_a_time
-from voxserve.backends._qwen_tts_fast import speed_up
+from voxserve.backends._qwen_tts_fast import PromptReady, Sampling, Talker, stop_at_the_prompt
+from voxserve.backends._rows import Rows
 from voxserve.backends._thread import stream_in_thread
 from voxserve.backends.base import Capabilities
 from voxserve.backends.types import Feature, Leg, Pcm, TtsChunk, TtsRequest
@@ -40,7 +42,8 @@ class Options(BaseModel):
     max_parallel: int = Field(default=1, ge=1)
     """Sentences generated at the same time. Others wait."""
     compiled: bool = False
-    """Use the faster inner loops. Compiling adds to the first start on a machine."""
+    """Generate all sentences together on compiled code. For GPUs: on a CPU the
+    larger batch costs more than it saves."""
 
 
 class _Generation(threading.local):
@@ -116,11 +119,17 @@ class TransformersTts:
                 self._running.frames.put(codes[0])
 
         talker = self._tts.model.talker
+        self._rows: Rows | None = None
         if opts.compiled:
-            speed_up(talker, opts.max_parallel)
+            sampling = Sampling.of(self._tts._merge_generate_kwargs())
+            stop_at_the_prompt(talker)
+            model = Talker(self._tts.model, sampling, opts.max_parallel)
+            model.warm_up(self._prompt(TtsRequest("Hallo.", "German", self._voice)))
+            self._rows = Rows(model, opts.max_parallel)
             # Python hands its lock between threads every 5 ms by default, long
-            # compared with one model step. The decoder thread would stall the talker.
+            # compared with one model step. Decoding would stall the talker.
             sys.setswitchinterval(0.0002)
+            return
         talker.register_forward_pre_hook(check)
         talker.register_forward_hook(collect)
 
@@ -129,6 +138,8 @@ class TransformersTts:
             pass
 
     def unload(self) -> None:
+        if self._rows:
+            self._rows.close()
         del self._tts
 
     def infer(self, req: TtsRequest) -> AsyncGenerator[TtsChunk]:
@@ -138,6 +149,10 @@ class TransformersTts:
         return await asyncio.to_thread(self._batch, reqs)
 
     def _batch(self, reqs: Sequence[TtsRequest]) -> list[TtsChunk]:
+        if self._rows:
+            with ThreadPoolExecutor(len(reqs)) as pool:
+                codes = list(pool.map(lambda r: list(self._frames(r, threading.Event())), reqs))
+            return [TtsChunk(self._decode(c), SAMPLE_RATE, is_final=True) for c in codes]
         with self._slots.all():
             codes = self._generate(reqs)
         return [TtsChunk(self._decode(c), SAMPLE_RATE, is_final=True) for c in codes]
@@ -152,6 +167,10 @@ class TransformersTts:
 
     def _frames(self, req: TtsRequest, stop: threading.Event) -> Generator[Any]:
         """Generate on another thread, so decoding does not hold up the talker."""
+        if self._rows:
+            # The package never returns the frame of its last allowed code.
+            yield from self._rows.frames(self._prompt(req), self._opts.max_new_tokens - 1, stop)
+            return
         queue: SimpleQueue[Any] = SimpleQueue()
 
         def generate() -> None:
@@ -192,6 +211,16 @@ class TransformersTts:
                 **tts._merge_generate_kwargs(max_new_tokens=self._opts.max_new_tokens),
             )
         return list(codes)
+
+    def _prompt(self, req: TtsRequest) -> Any:
+        try:
+            self._generate([req])
+        except PromptReady as ready:
+            length, room = ready.embeds.shape[1], Talker.LENGTH - self._opts.max_new_tokens
+            if length > room:
+                raise ValueError(f"text too long: {length} tokens, room for {room}") from None
+            return ready.embeds
+        raise AssertionError("the package no longer generates through its talker")
 
     def _decode(self, frames: Any) -> Pcm:
         import torch

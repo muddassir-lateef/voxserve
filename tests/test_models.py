@@ -166,33 +166,74 @@ def test_tts_streaming_matches_whole_utterance(tts: BoundBackend[Any, Any]) -> N
     asyncio.run(check_close_after_first_chunk(tts, TtsRequest(TEXT, "German", "Vivian", True)))
 
 
-def test_the_fast_loop_makes_the_same_codes() -> None:
-    """Needs a GPU: rounding differs between runs on some CPUs."""
+def test_the_compiled_loop_makes_the_same_codes() -> None:
+    """Needs a GPU. Compares with the package in float32."""
     if not installed("qwen_tts"):
         pytest.skip("qwen-tts is not installed in this environment")
     import torch
 
     if not torch.cuda.is_available():
         pytest.skip("no GPU")
-    from voxserve.backends._qwen_tts_fast import speed_up
+    from dataclasses import replace
+
+    from voxserve.backends._qwen_tts_fast import Sampling, Talker, stop_at_the_prompt
     from voxserve.backends.tts_transformers import TransformersTts
 
     model = load_config(CONFIGS / "gpu.yaml").tts.model
-    options = {**model.options, "dtype": "float32", "compiled": False}
+    options = {**model.options, "dtype": "float32", "compiled": False, "max_new_tokens": 60}
     backend = TransformersTts()
     backend.load(model.model_copy(update={"options": options}))
+    defaults = backend._tts.generate_defaults
+    sampling = Sampling.of(backend._tts._merge_generate_kwargs())
+    texts = [TEXT, "Hallo.", "Ihre Sendung ist in Zustellung.", "Bitte nennen Sie mir die Nummer."]
+    requests = [TtsRequest(text, "German", "Vivian") for text in texts]
 
-    def codes(seed: int) -> Any:
-        torch.manual_seed(seed)
-        return backend._generate([TtsRequest(TEXT, "German", "Vivian")])[0]
+    def package(request: TtsRequest) -> Any:
+        torch.manual_seed(0)
+        return backend._generate([request])[0]
 
-    expected = [codes(seed) for seed in range(3)]
-    speed_up(backend._tts.model.talker, max_parallel=1)
-    for seed, package in enumerate(expected):
-        fast = codes(seed)
-        equal = package.shape == fast.shape and bool((package == fast).all())
-        print(f"seed {seed}: {len(package)} and {len(fast)} frames, identical: {equal}")
-        assert equal
+    sampled = [package(r) for r in requests]
+    # Always taking the likeliest code removes chance, so batches can be compared too.
+    defaults |= {"top_k": 1, "subtalker_top_k": 1}
+    likeliest = [package(r) for r in requests]
+
+    stop_at_the_prompt(backend._tts.model.talker)
+    prompts = [backend._prompt(r) for r in requests]
+
+    def run(talker: Talker, starts: list[int]) -> list[Any]:
+        """Start sentence i before step starts[i], in its own row."""
+        frames: list[list[Any]] = [[] for _ in starts]
+        active: set[int] = set()
+        for step in range(max(starts) + 60):
+            for row, start in enumerate(starts):
+                if start == step:
+                    talker.prefill(row, prompts[row])
+                    active.add(row)
+            if active:
+                rows = sorted(active)
+                for row, frame, last in zip(rows, *talker.step(rows), strict=True):
+                    frames[row].append(frame)
+                    if last or len(frames[row]) == 59:
+                        active.discard(row)
+        return [torch.stack(f) for f in frames]
+
+    def equal(a: Any, b: Any) -> bool:
+        return a.shape == b.shape and bool((a == b).all())
+
+    talker = Talker(backend._tts.model, sampling, rows=1)
+    for i, expected in enumerate(sampled):
+        prompts[0] = backend._prompt(requests[i])
+        torch.manual_seed(0)
+        [got] = run(talker, [0])
+        print(f"alone: {len(expected)} and {len(got)} frames, identical: {equal(expected, got)}")
+        assert equal(expected, got)
+
+    prompts[0] = backend._prompt(requests[0])
+    greedy = replace(sampling, top_k=1, predictor_top_k=1)
+    together = run(Talker(backend._tts.model, greedy, rows=4), [0, 3, 3, 10])
+    for expected, got in zip(likeliest, together, strict=True):
+        print(f"joined: {len(expected)} and {len(got)} frames, identical: {equal(expected, got)}")
+        assert equal(expected, got)
 
 
 def test_asr(asr: BoundBackend[Any, Any], speech: Pcm) -> None:
