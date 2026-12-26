@@ -31,11 +31,11 @@ It listens, thinks and speaks with open models that you host yourself, all on on
 <a href="https://github.com/muddassir-lateef/voxserve/releases/download/demo-video/voxserve-demo.mp4">Watch both calls with sound</a>, in English and German (3 minutes, 35 MB).</p>
 
 <!-- results:highlights -->
-| 647 ms | 21.4 GiB | 52 ms |
-| :---: | :---: | :---: |
-| to the first sound of a simple reply, in German or English | of GPU memory for all three models, on one 24 GB card | for the voice to stop when it is interrupted |
+| 647 ms | 1,305 ms | 21.4 GiB | 52 ms |
+| :---: | :---: | :---: | :---: |
+| to the first sound of a simple reply | to the first sound of a reply that needs a lookup | of GPU memory for all three models, on one 24 GB card | for the voice to stop when it is interrupted |
 
-Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. The first starts after the 500 ms of silence that end the caller's turn; with a parcel lookup it takes 1,305 ms. [All results](#results).
+Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Reply times are for the slower of German and English, and start after the 500 ms of silence that end the caller's turn. [All results](#results).
 <!-- /results -->
 
 ## Highlights
@@ -44,7 +44,7 @@ Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on
 - **It behaves like a phone call.** The agent starts speaking before its answer is complete, stops when you talk over it, and looks things up while you wait.
 - **Change the engine, not the code.** The same model can run on vLLM, transformers or ONNX, chosen in a config file. What an engine cannot do is reported as an error, never hidden.
 - **Every millisecond has an owner.** Each turn is one trace. A live page shows both voices, the transcript and what each model is doing, as it happens.
-- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly; from five on, replies have audible gaps. [The numbers](#results) show where.
+- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly; from five on, replies have audible gaps. That is with one copy of each model; scaling out is [not tested yet](#limitations).
 - **Vendor claims, tested.** Two speed claims from the model cards, [measured again](#vendor-claims-tested) on this card.
 
 > This is a benchmark and demo repository. It is not production software, and nobody is running it as a service.
@@ -142,14 +142,16 @@ Time to first audio with one caller and live transcripts on (`configs/gpu.yaml`)
 
 The p95 first misses 800 ms at **1 caller**, the lowest level tested.
 
-| Callers | p50 | p95 | Answered | Replies with an audible gap | GPU busy (p50) | Peak GPU memory | Replicas per model |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 857 ms | 1,431 ms | 100 of 100 | 0 of 100 | 0% | 21.4 GiB | 1 |
-| 5 | 1,088 ms | 2,489 ms | 100 of 100 | 59 of 100 | 49% | 21.3 GiB | 1 |
-| 10 | 1,828 ms | 3,890 ms | 100 of 100 | 98 of 100 | 46% | 21.6 GiB | 1 |
-| 20 | 4,609 ms | 8,850 ms | 120 of 120 | 119 of 120 | 51% | 22.1 GiB | 1 |
-| 50 | 13,844 ms | 20,654 ms | 100 of 100 | 100 of 100 | 96% | 22.5 GiB | 1 |
-| 100 | 35,065 ms | no answer | 160 of 200 | 156 of 200 | 53% | 23.4 GiB | 1 |
+| Callers | p50 | p95 | Answered | Replies with an audible gap | GPU busy (p50) | Peak GPU memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 857 ms | 1,431 ms | 100 of 100 | 0 of 100 | 0% | 21.4 GiB |
+| 5 | 1,088 ms | 2,489 ms | 100 of 100 | 59 of 100 | 49% | 21.3 GiB |
+| 10 | 1,828 ms | 3,890 ms | 100 of 100 | 98 of 100 | 46% | 21.6 GiB |
+| 20 | 4,609 ms | 8,850 ms | 120 of 120 | 119 of 120 | 51% | 22.1 GiB |
+| 50 | 13,844 ms | 20,654 ms | 100 of 100 | 100 of 100 | 96% | 22.5 GiB |
+| 100 | 35,065 ms | no answer | 160 of 200 | 156 of 200 | 53% | 23.4 GiB |
+
+**Every level ran with one replica per model, because the config allows no more** (`max_replicas: 1`). This sweep does not test autoscaling. GPU busy is the median over a whole level, including the start of the calls and the pauses between rounds, so it reads low.
 <!-- /results -->
 
 ### Interruptions
@@ -177,6 +179,8 @@ The app decides 160 ms after the caller starts to speak, so that a cough does no
 | `transformers`, CPU | 952 / 1,394 ms | 7 times (4 at once) | none | 4.6 GiB | 4.5% |
 | `onnx` fp32, CPU | 884 / 1,199 ms | 3 times (1 at once) | none | 4.2 GiB | 4.5% |
 | `onnx` int8, CPU | 638 / 906 ms | 5 times (1 at once) | none | 1.7 GiB | 10.5% |
+
+**This is the 0.6B model, not the 1.7B that the application runs:** the ONNX export exists only for the 0.6B, and every row should run the same model. It compares runtimes and does not describe the deployed system.
 
 Qwen3-ASR-0.6B on 50 synthetic German sentences (171 s of speech), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Throughput is seconds of speech transcribed per second. vLLM reserves its GPU memory up front, as configured, so that column is a setting and not a need.
 <!-- /results -->
@@ -228,7 +232,7 @@ Considered and rejected:
 
 ## Limitations
 
-- One rented GPU and one replica per model. The results show three models sharing a card, not scaling across machines.
+- **Autoscaling is wired up but untested.** Every measurement used one replica per model, because the configs set `max_replicas: 1`: the two vLLM engines reserve 72% of the card, and with the speech model little is left for a second copy of anything. The results show three models sharing a card. They do not show how far more replicas would get.
 - The card serves one caller smoothly. From five callers on, replies contain audible gaps.
 - The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
 - English was only measured with one caller. The load test, the speech recognition comparison and the interruptions are in German.

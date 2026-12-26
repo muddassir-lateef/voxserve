@@ -228,22 +228,23 @@ def highlights(results: Path) -> str:
     one = next(level for level in sweep["levels"] if level["calls"] == 1)
     stop = json.loads((results / "cancel.json").read_text("utf-8"))["stop_ms"]["tts"]["p50"]
     gpu = one["gpu"]["peak_memory_mib"] / 1024
-    head = [ms(simple), f"{gpu:.1f} GiB", ms(stop)]
+    head = [ms(simple), ms(lookup), f"{gpu:.1f} GiB", ms(stop)]
     return "\n\n".join(
         [
             table(
                 head,
                 [
                     [
-                        "to the first sound of a simple reply, in German or English",
+                        "to the first sound of a simple reply",
+                        "to the first sound of a reply that needs a lookup",
                         "of GPU memory for all three models, on one 24 GB card",
                         "for the voice to stop when it is interrupted",
                     ]
                 ],
             ).replace("---", ":---:"),
             f"Typical values (p50; peak for memory) with one caller, on {sweep['hardware']}. "
-            "The first starts after the 500 ms of silence that end the caller's turn; "
-            f"with a parcel lookup it takes {ms(lookup)}. "
+            "Reply times are for the slower of German and English, and start after the 500 ms of "
+            "silence that end the caller's turn. "
             "[All results](#results).",
         ]
     )
@@ -279,6 +280,18 @@ def languages(results: Path) -> str:
     )
 
 
+def replicas_note(config: dict[str, Any]) -> str:
+    """Whether Ray was allowed to scale: a replica count alone does not say."""
+    most = {leg: config[leg]["scaling"]["max_replicas"] for leg in ("asr", "llm", "tts")}
+    if set(most.values()) == {1}:
+        return (
+            "**Every level ran with one replica per model, because the config allows no more** "
+            "(`max_replicas: 1`). This sweep does not test autoscaling."
+        )
+    limits = ", ".join(f"{leg.upper()} {count}" for leg, count in most.items())
+    return f"Most replicas the config allows: {limits}."
+
+
 def concurrency(results: Path) -> str:
     sweep = json.loads((results / "sweep/summary.json").read_text("utf-8"))
     rows = [
@@ -289,7 +302,6 @@ def concurrency(results: Path) -> str:
             f"{lv['replies_with_silence']} of {lv['turns']}",
             f"{lv['gpu']['utilisation_percent_p50']}%",
             f"{lv['gpu']['peak_memory_mib'] / 1024:.1f} GiB",
-            str(max(lv["peak_replicas"].values())),
         ]
         for lv in sweep["levels"]
     ]
@@ -302,8 +314,16 @@ def concurrency(results: Path) -> str:
         else f"The p95 stayed under {TARGET_MS} ms at every level tested."
     )
     head = ["Callers", "p50", "p95", "Answered", "Replies with an audible gap"]
-    head += ["GPU busy (p50)", "Peak GPU memory", "Replicas per model"]
-    return "\n\n".join(["![Concurrency](docs/concurrency.svg)", verdict, table(head, rows)])
+    head += ["GPU busy (p50)", "Peak GPU memory"]
+    return "\n\n".join(
+        [
+            "![Concurrency](docs/concurrency.svg)",
+            verdict,
+            table(head, rows),
+            f"{replicas_note(sweep['config'])} GPU busy is the median over a whole level, "
+            "including the start of the calls and the pauses between rounds, so it reads low.",
+        ]
+    )
 
 
 def backends(results: Path) -> str:
@@ -327,6 +347,9 @@ def backends(results: Path) -> str:
     return "\n\n".join(
         [
             table(head, rows),
+            "**This is the 0.6B model, not the 1.7B that the application runs:** the ONNX export "
+            "exists only for the 0.6B, and every row should run the same model. It compares "
+            "runtimes and does not describe the deployed system.",
             f"Qwen3-ASR-0.6B on {first['clips']} synthetic German sentences "
             f"({first['speech_s']:.0f} s of speech), on {first['hardware']}. Throughput is seconds "
             "of speech transcribed per second. vLLM reserves its GPU memory up front, as "

@@ -5,7 +5,14 @@ from xml.etree import ElementTree
 
 import pytest
 
-from bench.report import budget_chart, concurrency_chart, fill, languages, turn_at
+from bench.report import (
+    budget_chart,
+    concurrency_chart,
+    fill,
+    languages,
+    replicas_note,
+    turn_at,
+)
 
 
 def turn(number: int, asr: float, llm: float, tts: float) -> dict[str, float]:
@@ -28,6 +35,13 @@ def test_charts_are_valid_svg_even_with_unanswered_levels() -> None:
     chart = concurrency_chart(levels)
     ElementTree.fromstring(chart)
     assert "nan" not in chart and str(math.inf) not in chart
+
+
+def test_a_replica_cap_is_not_presented_as_a_scaling_result() -> None:
+    config = {leg: {"scaling": {"max_replicas": 1}} for leg in ("asr", "llm", "tts")}
+    assert "does not test autoscaling" in replicas_note(config)
+    config["tts"] = {"scaling": {"max_replicas": 2}}
+    assert replicas_note(config) == "Most replicas the config allows: ASR 1, LLM 1, TTS 2."
 
 
 def test_only_the_named_block_changes() -> None:
