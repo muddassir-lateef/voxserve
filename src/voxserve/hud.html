@@ -3,175 +3,136 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 6h2v4H1zM4 3h1v10H4zM6 1h3v14H6zM10 4h1v8h-1zM12 6h3v4h-3z' fill='%23f04e16'/%3E%3C/svg%3E">
 <title>voxserve: live latency</title>
 <style>
+  @font-face { font-family: Archivo; src: url("archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  /* Colour follows the speaker: hearing the caller, thinking, speaking as the agent. */
   :root {
     color-scheme: light;
-    --page: #f4f4f3; --surface: #ffffff; --raised: #f4f4f3; --ink: #191919; --ink-2: #666666;
-    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11, 11, 11, .1); --wait: #d3d3d1; --voice: #666666;
-    --asr: #257de0; --llm: #f47230; --tts: #00b894; --good: #0aac23; --critical: #dc3c3d;
+    --ground: #e6e9ec; --label: #ffffff; --ink: #12151a; --soft: #565e68; --line: #c2c8ce;
+    --caller: #f04e16; --think: #12151a; --agent: #2440e6;
     font-size: clamp(14px, 1.02vw, 20px);
   }
   @media (prefers-color-scheme: dark) {
     :root {
       color-scheme: dark;
-      --page: #0b0b0b; --surface: #191919; --raised: #262626; --ink: #efefef; --ink-2: #9c9c9c;
-      --grid: #303030; --axis: #474747; --ring: rgba(255, 255, 255, .1); --wait: #474747; --voice: #c2c2c2;
-      --asr: #338ced; --llm: #e76624; --tts: #00a888;
+      --ground: #12151a; --label: #e6e9ec; --ink: #eef0f2; --soft: #98a1ab; --line: #323940;
+      --caller: #f4622e; --think: #eef0f2; --agent: #6b82ff;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 1.3rem; background: var(--page); color: var(--ink);
-    font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.4 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   h1, h2, p { margin: 0; }
-  h1 { font-size: 1.35rem; letter-spacing: -.01em; }
-  h1 span { font-weight: 400; color: var(--ink-2); }
-  h2 { font-size: 1rem; }
-  section { background: var(--surface); border: 1px solid var(--ring); border-radius: .9rem; padding: .95rem 1.3rem; }
-  .note { color: var(--ink-2); font-size: .85rem; }
+  h2 { font-size: 1rem; font-weight: 600; }
+  .soft { color: var(--soft); }
+  .wide { font-stretch: 118%; font-weight: 700; letter-spacing: -.02em; }
 
-  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
-  header h1 { margin-right: auto; }
-  #status { display: flex; align-items: center; gap: .5rem; color: var(--ink-2); margin-right: .6rem; }
-  #status::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--axis); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.6rem; padding: 1rem 1.8rem; }
+  h1 { display: flex; align-items: center; gap: .6rem; font-size: 1.6rem; line-height: 1; margin-right: auto; }
+  h1 svg { height: 1.7rem; fill: var(--caller); }
+  #status { color: var(--soft); }
   .live #status { color: var(--ink); }
-  .live #status::before { background: var(--good); }
-  button, .file, #languages label { font: inherit; padding: .5rem .95rem; border-radius: .6rem; cursor: pointer;
-    border: 1px solid var(--axis); background: var(--surface); color: var(--ink); }
-  #mic { background: var(--ink); border-color: var(--ink); color: var(--page); }
-  .live .idle { display: none; }
-  body:not(.live) #stop { display: none; }
-  button:focus-visible, .file:focus-within, #languages label:focus-within { outline: 2px solid var(--asr); outline-offset: 2px; }
+  button, .file { font: inherit; font-weight: 600; padding: .55rem 1rem; border-radius: .25rem; cursor: pointer;
+    border: 1.5px solid var(--ink); background: none; color: var(--ink); }
+  #mic { background: var(--ink); color: var(--ground); }
+  .live .idle, body:not(.live) #stop { display: none; }
+  button:focus-visible, .file:focus-within, #languages label:focus-within { outline: 3px solid var(--agent); outline-offset: 2px; }
   .file input, #languages input { position: absolute; opacity: 0; width: 1px; }
-  #languages { display: flex; border: 1px solid var(--axis); border-radius: .6rem; padding: .15rem; margin: 0; }
-  #languages label { border: 0; background: none; color: var(--ink-2); padding: .35rem .8rem; border-radius: .45rem; }
-  #languages label:has(:checked) { background: var(--raised); color: var(--ink); font-weight: 600; }
+  #languages { display: flex; gap: 1rem; border: 0; padding: 0; margin: 0; }
+  #languages label { color: var(--soft); cursor: pointer; padding: .2rem 0; border-bottom: 2px solid transparent; }
+  #languages label:has(:checked) { color: var(--ink); font-weight: 600; border-color: var(--ink); }
   .live #languages label { cursor: default; }
+  .live #languages label:not(:has(:checked)) { display: none; }
 
-  #now { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 1.2rem; align-items: center; }
-  #hero { font-size: 4.6rem; font-weight: 650; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #hero small { font-size: 1.6rem; font-weight: 500; color: var(--ink-2); letter-spacing: 0; margin-left: .3rem; }
-  #verdict { min-height: 1.4em; font-weight: 500; }
-  #verdict::before { margin-right: .4rem; }
-  #verdict.met::before { content: "✓"; color: var(--good); }
-  #verdict.missed::before { content: "▲"; color: var(--critical); }
-  #stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
-  .stage { background: var(--raised); border-radius: .7rem; padding: .8rem 1rem .9rem; border-top: .3rem solid var(--color); transition: box-shadow .15s; }
-  .stage.active { box-shadow: 0 0 0 2px var(--color); }
-  .stage b { white-space: nowrap; font-size: 2.1rem; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
-  .stage p { font-weight: 500; }
-  .stage div { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
-  .stage .note { font-weight: 400; font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #strip { position: relative; height: 21rem; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 1.8rem; }
+  #empty[hidden] { display: none; }
+  #empty strong { font-size: clamp(2.2rem, 6.2vw, 6rem); line-height: 1; margin-bottom: 1rem; }
 
-  .head { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: baseline; margin-bottom: .6rem; }
-  .head h2 { margin-right: auto; }
-  .legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; color: var(--ink-2); font-size: .85rem; }
-  .legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-right: .4rem; }
-  .legend .dash { width: 0; border-radius: 0; border-left: 2px dashed var(--ink-2); }
-  canvas { display: block; width: 100%; height: 8.3rem; }
+  main { display: grid; grid-template-columns: minmax(0, 28fr) minmax(0, 36fr) minmax(0, 36fr); gap: 3.4rem; padding: 1.4rem 1.8rem; }
+  #hero { font-size: 6rem; line-height: .95; margin-left: -.03em; white-space: nowrap; }
+  #hero small { font-size: 1.7rem; letter-spacing: 0; margin-left: .35rem; }
+  #verdict { min-height: 1.4em; margin: .5rem 0 1rem; }
+  .stage { display: grid; grid-template-columns: 1.4rem 1fr auto; align-items: baseline; padding: .5rem 0; border-top: 1px solid var(--line); }
+  .swatch { width: .75rem; height: .75rem; background: var(--color); }
+  .stage b { font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+  .stage small { grid-area: 2 / 2 / auto / -1; font-size: .85rem; color: var(--soft); }
+  .stage.waiting b { color: var(--soft); font-weight: 400; }
 
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
-  th { font-weight: 500; font-size: .85rem; color: var(--ink-2); }
-  th, td { text-align: right; padding: .2rem .4rem; white-space: nowrap; }
-  tbody tr { border-top: 1px solid var(--grid); }
-  th:first-child, td:first-child { width: 2.4rem; text-align: left; color: var(--ink-2); }
-  th:nth-child(2) { width: auto; padding-right: 1rem; }
-  td:nth-child(2) { padding: 0 1rem 0 0; }
-  th:nth-child(n + 3) { width: 5.6rem; }
-  th:last-child { width: 8.4rem; }
-  th:last-child, td:last-child { text-align: left; padding-left: 1rem; }
-  td:nth-child(6) { font-weight: 600; }
-  .track { position: relative; height: 1.85rem; }
-  .bar { position: absolute; left: 0; top: .4rem; height: 1.05rem; display: flex; gap: 2px; }
+  table { width: 100%; border-collapse: collapse; margin-top: .9rem; }
+  td { padding: 0; vertical-align: middle; }
+  td:first-child { width: 1.8rem; color: var(--soft); }
+  .track { position: relative; height: 2.35rem; margin-right: 6.5rem; }
+  .bar { position: absolute; left: 0; top: .5rem; height: 1.35rem; display: flex; gap: 2px; }
   .seg { min-width: 0; }
-  .seg:last-child { border-radius: 0 4px 4px 0; }
-  .target { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--ink-2); }
+  .total { position: absolute; left: 100%; top: 0; z-index: 1; line-height: 1.35rem; margin-left: .3rem; padding: 0 .3rem; background: var(--ground); white-space: nowrap; font-weight: 600; }
+  .total i { display: block; font: 400 .85rem/1 Archivo, sans-serif; color: var(--soft); }
+  .target { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dotted var(--soft); }
+  .axis { position: relative; height: 1.3rem; margin-left: 1.8rem; margin-right: 6.5rem; font-size: .85rem; color: var(--soft); }
+  .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-  #side { display: flex; flex-direction: column; grid-row: 2 / span 3; grid-column: 2; min-height: 24rem; }
-  #talk { flex: 1; display: flex; flex-direction: column; gap: .6rem; overflow-y: auto; margin-top: .8rem; min-height: 0; }
-  .line { padding: .55rem .85rem; border-radius: .9rem; max-width: 88%; overflow-wrap: anywhere; }
-  .line b { display: block; font-size: .78rem; font-weight: 500; opacity: .75; }
-  .caller { align-self: flex-start; background: var(--raised); border-bottom-left-radius: .25rem; }
-  .agent { align-self: flex-end; border: 1px solid var(--axis); border-bottom-right-radius: .25rem; }
-  .partial { color: var(--ink-2); }
-  .tool { align-self: flex-end; border-left: 3px solid var(--llm); border-radius: 0; padding: .1rem .7rem; font-size: .85rem; color: var(--ink-2); }
-  .tool code { color: var(--ink); font-size: .85rem; }
-  .bad::before { content: "⚠ "; color: var(--critical); }
-  #empty { margin: auto; text-align: center; max-width: 19rem; color: var(--ink-2); }
-  #empty strong { color: var(--ink); font-weight: 500; }
-  #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface);
-    padding: .3rem .6rem; border-radius: .4rem; font-size: .85rem; }
+  #talk { overflow-y: auto; margin-top: .9rem; }
+  .line { display: grid; grid-template-columns: 5rem minmax(0, 1fr); margin-bottom: .85rem; font-size: 1.12rem; line-height: 1.35; overflow-wrap: anywhere; }
+  .line b { font-weight: 400; color: var(--soft); font-size: 1rem; line-height: 1.5; }
+  .line b::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .5rem; background: var(--color); }
+  .line em { font-style: normal; color: var(--soft); }
+  .caller { --color: var(--caller); }
+  .agent { --color: var(--agent); }
+  .partial p { color: var(--soft); }
+  .parcel { display: flex; align-items: center; gap: 1rem; width: fit-content; max-width: calc(100% - 5rem); margin: 0 0 .85rem 5rem;
+    padding: .55rem .8rem; background: var(--label); color: #12151a; line-height: 1.25; }
+  .parcel svg { height: 2.3rem; flex: none; }
+  .parcel strong { display: block; font-stretch: 112%; letter-spacing: .04em; }
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--ground); padding: .3rem .6rem; font-size: .9rem; }
 
   @media (min-width: 1000px) and (min-height: 640px) {
-    main { height: calc(100vh - 2.6rem); grid-template-rows: auto auto auto minmax(0, 1fr); }
-    #side, #history { min-height: 0; overflow: hidden; }
+    body { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 43fr) minmax(24rem, 57fr); overflow: hidden; }
+    #strip { height: auto; }
+    main > section { min-height: 0; overflow: hidden; }
+    #side { display: flex; flex-direction: column; }
+    #talk { min-height: 0; }
   }
   @media (max-width: 999px) {
-    main { grid-template-columns: minmax(0, 1fr); }
-    #side { grid-row: auto; grid-column: auto; }
-    #now { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 640px) {
-    body { padding: .7rem; }
-    #stages { grid-template-columns: minmax(0, 1fr); }
-    #history { overflow-x: auto; }
-    table { min-width: 40rem; }
+    main { grid-template-columns: minmax(0, 1fr); gap: 2.2rem; }
+    #strip { height: 15rem; }
   }
 </style>
 </head>
 <body>
+<header>
+  <h1 class="wide"><svg viewBox="0 0 34 16" aria-hidden="true"><path d="M0 6h2v4H0zM4 3h1v10H4zM7 5h3v6H7zM12 0h1v16h-1zM15 2h4v12h-4zM21 4h1v8h-1zM24 1h2v14h-2zM28 5h1v6h-1zM31 6h3v4h-3z"/></svg>voxserve</h1>
+  <span id="status" role="status">Not connected</span>
+  <fieldset id="languages" aria-label="Language of the call"></fieldset>
+  <button id="mic" class="idle">Call with microphone</button>
+  <label class="file idle">Call with recordings<input id="files" type="file" accept="audio/*" multiple></label>
+  <button id="stop">Hang up</button>
+</header>
+
+<div id="strip">
+  <canvas id="timeline" role="img" aria-label="The last seconds of the call: loudness of both voices, and the model stages in the silence between them. The replies below have the same times."></canvas>
+  <div id="empty"><strong class="wide">Ask where your parcel is.</strong>
+    <span class="soft">The numbers 4711, 4712 and 4713 exist. Use headphones, or the agent may interrupt itself.</span></div>
+</div>
+
 <main>
-  <header>
-    <h1>voxserve <span>live latency</span></h1>
-    <span id="status" role="status">Not connected</span>
-    <fieldset id="languages" aria-label="Language of the call"></fieldset>
-    <button id="mic" class="idle">Call with microphone</button>
-    <label class="file idle">Call with recordings<input id="files" type="file" accept="audio/*" multiple></label>
-    <button id="stop">Hang up</button>
-  </header>
-
-  <section id="now" aria-labelledby="t1">
-    <div>
-      <h2 id="t1">Time to first audio</h2>
-      <p id="hero">–</p>
-      <p id="verdict" aria-live="polite"></p>
-      <p class="note" id="median">&nbsp;</p>
-    </div>
-    <div>
-      <div id="stages"></div>
-      <p class="note" style="margin-top:.7rem">Counted from the detected end of speech. The
-        <span id="silence">–</span> of silence before that is not included.</p>
-    </div>
+  <section aria-labelledby="t1">
+    <h2 id="t1">Time to first audio <span class="soft" id="silence" style="font-weight:400"></span></h2>
+    <p id="hero" class="wide">–</p>
+    <p id="verdict" aria-live="polite"></p>
+    <div id="stages"></div>
   </section>
 
-  <section aria-labelledby="t2">
-    <div class="head">
-      <h2 id="t2">The call, as it happens</h2>
-      <div class="legend">
-        <span><i style="background:var(--wait)"></i>Waiting for silence</span>
-        <span><i style="background:var(--asr)"></i>Speech recognition</span>
-        <span><i style="background:var(--llm)"></i>LLM</span>
-        <span><i style="background:var(--tts)"></i>Speech synthesis</span>
-      </div>
-    </div>
-    <canvas id="timeline" role="img" aria-label="Loudness of the caller and the agent over the last seconds, with the model stages between them. The table below has the same times."></canvas>
-  </section>
-
-  <section id="history" aria-labelledby="t3">
-    <div class="head">
-      <h2 id="t3">Latest replies</h2>
-      <div class="legend"><span><i class="dash"></i>Target, 800 ms</span></div>
-    </div>
-    <table>
-      <thead><tr><th>#</th><th></th><th>Speech rec.</th><th>LLM</th><th>Synthesis</th><th>Total</th><th>Outcome</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+  <section aria-labelledby="t3">
+    <h2 id="t3">Replies <span class="soft" id="median" style="font-weight:400"></span></h2>
+    <table><thead class="hidden"><tr><th>Reply</th><th>Stages and total</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="axis" id="axis" hidden><span id="target">Target 800 ms</span></div>
   </section>
 
   <section id="side" aria-labelledby="t4">
-    <h2 id="t4">Conversation</h2>
+    <h2 id="t4">Transcript</h2>
     <div id="talk"></div>
   </section>
 </main>
@@ -180,7 +141,7 @@
 <script>
 "use strict";
 const TARGET_MS = 800, SHOWN = 6;
-const PARTS = [["asr", "Speech recognition"], ["llm", "LLM, to first sentence"], ["tts", "Speech synthesis, to first audio"]];
+const PARTS = [["asr", "Speech recognition", "caller"], ["llm", "LLM, to first sentence", "think"], ["tts", "Speech synthesis, to first audio", "agent"]];
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -235,28 +196,27 @@ function onEvent(e) {
   if (e.name === "reply") {
     turn.sentence ??= e.ms;
     turn.said ??= say("agent", "Agent");
-    turn.said.append(turn.said.childNodes.length > 1 ? " " : "", d.text);
+    turn.said.lastChild.append(turn.said.lastChild.textContent ? " " : "", d.text);
     scroll();
   }
   if (e.name === "playback.start") {
     turn.audio = e.ms;
-    const over = Math.round(e.ms - TARGET_MS), verdict = $("verdict");
-    verdict.className = over > 0 ? "missed" : "met";
-    verdict.textContent = `${ms(Math.abs(over))} ${over > 0 ? "over" : "under"} the target`;
+    const over = Math.round(e.ms - TARGET_MS);
+    $("verdict").textContent = `${ms(Math.abs(over))} ${over > 0 ? "over" : "under"} the target of ${ms(TARGET_MS)}`;
   }
   if (e.name === "tool") tool(d);
   if (e.name === "turn.complete") turn.outcome = "Complete";
   if (e.name === "barge_in") {
     turn.outcome = "Interrupted";
-    turn.said?.append(el("b", "", "Interrupted by the caller"));
+    turn.said?.lastChild.append(el("em", "", " (cut off by the caller)"));
   }
   if (e.name === "turn.resumed") turn.outcome = "Caller went on";
-  if (e.name === "error") { if (turn) turn.outcome = "Failed"; say("tool bad").append(d.message); }
+  if (e.name === "error") { if (turn) turn.outcome = "Failed"; say("", "Error").lastChild.append(d.message); }
   draw();
 }
 
 let hearing = null;
-/** Show what the caller has said so far, in one bubble that keeps changing. */
+/** Show what the caller has said so far, in one line that keeps changing. */
 function hear(text) {
   hearing ??= say("caller partial", "Caller");
   hearing.lastChild.textContent = text;
@@ -265,9 +225,8 @@ function hear(text) {
 }
 
 function say(cls, who) {
-  $("empty")?.remove();
   const line = el("div", `line ${cls}`);
-  if (who) line.append(el("b", "", who), "");
+  line.append(el("b", "", who), el("p"));
   line.lang = { German: "de", English: "en" }[language()] ?? "";
   $("talk").append(line);
   scroll();
@@ -275,11 +234,39 @@ function say(cls, who) {
 }
 const scroll = () => { $("talk").scrollTop = $("talk").scrollHeight; };
 
+/** A real, scannable Code 39 barcode. The widths of 9 bars and gaps per digit; 1 is wide. */
+const CODE39 = ["000110100", "100100001", "001100001", "101100000", "000110001", "100110000", "001110000", "000100101", "100100100", "001100100"];
+function barcode(digits) {
+  let x = 0, d = "";
+  for (const code of ["010010100", ...[...digits].map((c) => CODE39[c]), "010010100"]) {
+    for (const [i, wide] of [...code].entries()) {
+      const w = wide === "1" ? 3 : 1;
+      if (i % 2 === 0) d += `M${x} 0h${w}v24h-${w}z`;
+      x += w;
+    }
+    x += 1;
+  }
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+  svg.setAttribute("viewBox", `0 0 ${x - 1} 24`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.style.width = `${(x - 1) * .085}rem`;
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
+
+/** What the tool found, as a shipping label. */
 function tool({ name, arguments: given, result }) {
   let shown = result;
   try { shown = Object.values(JSON.parse(result)).join(", "); } catch { /* not JSON: show it as it is */ }
-  const line = say("tool");
-  line.append(el("code", "", `${name}(${Object.values(given).join(", ")})`), ` → ${shown}`);
+  const id = Object.values(given).join(" "), label = el("div", "parcel"), text = el("div");
+  text.append(el("strong", "", id || name), shown);
+  if (/^\d+$/.test(id)) label.append(barcode(id));
+  label.append(text);
+  label.title = name;
+  $("talk").append(label);
+  scroll();
 }
 
 function draw() {
@@ -287,12 +274,11 @@ function draw() {
   // While the caller waits, the big number counts up. Then it stays.
   const total = last && Object.values(p).reduce((a, b) => a + b, 0);
   $("hero").replaceChildren(total === undefined ? "–" : number(total), ...(total === undefined ? [] : [el("small", "", "ms")]));
-  if (last && last.audio === undefined) { $("verdict").textContent = ""; $("verdict").className = ""; }
+  if (!last || last.audio === undefined) $("verdict").textContent = "";
   const done = turns.filter((t) => t.audio !== undefined).map((t) => t.audio).sort((a, b) => a - b);
-  $("median").textContent = done.length > 1 ? `Median of ${done.length} replies: ${ms(done[Math.ceil(done.length / 2) - 1])}` : "\u00a0";
-  const active = last && waiting(last) ? Object.keys(p).at(-1) : null;
+  $("median").textContent = done.length > 1 ? `median ${ms(done[Math.ceil(done.length / 2) - 1])}` : "";
   for (const [key] of PARTS) {
-    $(`stage-${key}`).classList.toggle("active", key === active);
+    $(`stage-${key}`).classList.toggle("waiting", p[key] === undefined);
     $(`value-${key}`).textContent = ms(p[key]);
   }
 
@@ -300,32 +286,34 @@ function draw() {
     const p = parts(t);
     return { t, p, total: Object.values(p).reduce((a, b) => a + b, 0) };
   });
-  const max = Math.max(1000, ...shown.map((s) => s.total));
-  const pct = (v) => `${(100 * v) / max}%`;
+  const max = Math.max(1000, ...shown.map((s) => s.total)), pct = (v) => `${(100 * v) / max}%`;
+  $("axis").hidden = !shown.length;
+  $("target").style.left = pct(TARGET_MS);
   $("rows").replaceChildren(...shown.map(({ t, p, total }) => {
-    const track = el("div", "track"), bar = el("div", "bar"), target = el("div", "target");
+    const track = el("div", "track"), bar = el("div", "bar"), target = el("div", "target"), sum = el("div", "total", ms(total));
     bar.style.width = pct(total);
-    for (const [key, name] of PARTS) {
+    for (const [key, name, color] of PARTS) {
       if (!(p[key] > 0)) continue;
       const seg = el("div", "seg");
-      seg.style.background = `var(--${key})`;
+      seg.style.background = `var(--${color})`;
       seg.style.flex = `${p[key]} 1 0`;
       seg.dataset.tip = `Reply ${t.id}, ${name}: ${ms(p[key])}`;
+      seg.append(el("span", "hidden", `${name}: ${ms(p[key])}. `));
       bar.append(seg);
     }
+    if (t.outcome && t.outcome !== "Complete") sum.append(el("i", "", t.outcome.toLowerCase()));
+    bar.append(sum);
     target.style.left = pct(TARGET_MS);
-    track.append(bar, target);
+    track.append(target, bar);
     const tr = el("tr"), chart = el("td");
     chart.append(track);
     tr.append(el("td", "", t.id), chart);
-    for (const cell of [ms(p.asr), ms(p.llm), ms(p.tts), t.audio === undefined ? "–" : ms(total), t.outcome ?? (t.audio === undefined ? "Thinking" : "Speaking")])
-      tr.append(el("td", "", cell));
     return tr;
   }));
 }
 
-// ---- the timeline ----------------------------------------------------------
-const WINDOW_MS = 14_000, LEVEL_MS = 32;
+// ---- the call as one line --------------------------------------------------
+const WINDOW_MS = 10_000, LEVEL_MS = 32;
 let levels = { caller: [], agent: [] }, frozenAt = null;
 
 /** Loudness of one stretch of audio, 0 to 1, on a scale that suits speech. */
@@ -352,61 +340,68 @@ function drawTimeline() {
   }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
+  if (!call && frozenAt === null) return;
   const css = getComputedStyle(document.documentElement), color = (name) => css.getPropertyValue(`--${name}`).trim();
-  const rem = parseFloat(css.fontSize), left = 4.6 * rem, bottom = h - 1.3 * rem, lane = bottom / 3;
-  const now = frozenAt ?? performance.now(), x = (t) => w - ((now - t) / WINDOW_MS) * (w - left);
-  const font = (size, weight = 400) => { g.font = `${weight} ${size * rem}px system-ui, "Segoe UI", sans-serif`; };
+  const rem = parseFloat(css.fontSize), span = WINDOW_MS * Math.min(1, w / (60 * rem));
+  const now = frozenAt ?? performance.now(), x = (t) => w - ((now - t) / span) * w;
+  const middle = h * .43, tall = h * .7, step = (LEVEL_MS / span) * w;
+  const font = (size, weight, stretch = "normal") => { g.font = `${weight} ${size * rem}px Archivo, system-ui, sans-serif`; g.fontStretch = stretch; };
+  g.textBaseline = "alphabetic";
 
-  g.textBaseline = "middle";
-  font(.85);
-  g.fillStyle = color("ink-2");
-  for (const [i, name] of ["Caller", "Models", "Agent"].entries()) g.fillText(name, 0, lane * (i + .5));
-  g.textAlign = "center";
-  g.strokeStyle = color("grid");
-  g.lineWidth = 1;
-  const every = w - left > 32 * rem ? 2 : 4;
-  for (let s = every; s * 1000 < WINDOW_MS; s += every) {
-    const at = Math.round(x(now - s * 1000)) + .5;
-    g.beginPath(); g.moveTo(at, 0); g.lineTo(at, bottom); g.stroke();
-    g.fillText(`${s} s ago`, at, h - .5 * rem);
-  }
-
-  g.save();
-  g.beginPath(); g.rect(left, 0, w - left, bottom); g.clip();
-  const step = (LEVEL_MS / WINDOW_MS) * (w - left);
-  g.fillStyle = color("voice");
-  for (const [who, row] of [["caller", 0], ["agent", 2]]) {
+  g.fillStyle = color("line");
+  g.fillRect(0, middle - .5, w, 1);
+  for (const who of ["agent", "caller"]) {
+    let loudAt = -Infinity;
     for (const [t, v] of levels[who]) {
-      if (t > now || t < now - WINDOW_MS - LEVEL_MS) continue;
-      const size = Math.max(2, v * lane * .86);
-      g.fillRect(x(t), lane * (row + .5) - size / 2, Math.max(1, step - 1), size);
+      if (t > now) break;
+      if (v > .12) {
+        if (t - loudAt > 1200 && t > now - span * 1.3) {  // a new stretch of speech: name the speaker
+          font(1, 500);
+          g.fillStyle = color("soft");
+          g.fillText(who === "caller" ? "Caller" : "Agent", x(t), 1 * rem);
+        }
+        loudAt = t;
+      }
+      if (t < now - span - LEVEL_MS || v < .04) continue;
+      const size = v * tall;
+      g.fillStyle = color(who);
+      g.fillRect(x(t), middle - size / 2, Math.max(1, step * .62), size);
     }
   }
-  const top = lane * 1.2, height = lane * .6;
-  const block = (from, to, fill) => {
-    const a = x(Math.max(from, now - WINDOW_MS - 1000)), b = x(Math.min(to, now));
-    if (b - a < 1) return;
-    g.fillStyle = color(fill);
-    g.fillRect(a, top, Math.max(1, b - a - 2), height);
-  };
+
+  const height = 2.6 * rem, below = h - 2.7 * rem;
   for (const turn of turns) {
     const p = parts(turn);
     let at = turn.t0;
-    block(at - silenceMs, at, "wait");
-    for (const [key] of PARTS) { if (p[key] > 0) block(at, at += p[key], key); }
-    if (turn.audio !== undefined) {
-      g.textAlign = "left";
-      font(.95, 600);
-      g.fillStyle = color("ink");
-      g.fillText(ms(turn.audio), x(at) + .5 * rem, lane * 1.5);
+    if (now - at > span * 1.3) continue;
+    // The silence that ends a turn: hollow, because no model works yet.
+    g.strokeStyle = color("soft");
+    g.lineWidth = 1.5;
+    g.setLineDash([3, 4]);
+    g.strokeRect(x(at - silenceMs) + 1, middle - height / 2 + .75, Math.max(0, x(at) - x(at - silenceMs) - 3), height - 1.5);
+    g.setLineDash([]);
+    for (const [key, , fill] of PARTS) {
+      if (!(p[key] > 0)) continue;
+      g.fillStyle = color(fill);
+      g.fillRect(x(at), middle - height / 2, Math.max(1, x(at + p[key]) - x(at) - 2), height);
+      at += p[key];
     }
+    // The wait, measured as on a technical drawing.
+    const a = x(turn.t0), b = x(at), open = waiting(turn);
+    if (b <= a) continue;
+    g.strokeStyle = g.fillStyle = color("ink");
+    g.beginPath();
+    g.moveTo(a, middle + height / 2 + .3 * rem); g.lineTo(a, below + .4 * rem);
+    g.moveTo(a, below); g.lineTo(b, below);
+    if (!open) { g.moveTo(b, middle + height / 2 + .3 * rem); g.lineTo(b, below + .4 * rem); }
+    g.stroke();
+    font(1.7, 700, "expanded");
+    g.fillText(ms(at - turn.t0), a, below + 1.9 * rem);
   }
-  g.restore();
-  g.textAlign = "left";
 }
 
 function tick() {
-  // Rebuild the table only while something is still growing, so hovering stays stable.
+  // Rebuild the bars only while something is still growing, so hovering stays stable.
   if (turns.some(waiting)) draw();
   if (call) drawTimeline();
   requestAnimationFrame(tick);
@@ -438,6 +433,7 @@ async function connect() {
   turns = [];
   levels = { caller: [], agent: [] };
   hearing = frozenAt = null;
+  $("empty").hidden = true;
   $("talk").replaceChildren();
   draw();
   const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call?language=${encodeURIComponent(language())}`);
@@ -573,18 +569,14 @@ $("stop").onclick = () => hangUp();
 // ---- what is running -------------------------------------------------------
 const language = () => document.querySelector("#languages input:checked")?.value ?? "";
 
-$("stages").append(...PARTS.map(([key, name]) => {
-  const card = el("div", "stage");
-  card.id = `stage-${key}`;
-  card.style.setProperty("--color", `var(--${key})`);
-  const value = el("b", "", "–"), runs = el("p", "note", "\u00a0");
+$("stages").append(...PARTS.map(([key, name, color]) => {
+  const row = el("div", "stage waiting"), swatch = el("i", "swatch"), value = el("b", "", "–"), title = el("span", "", name.split(",")[0]), runs = el("small", "", "\u00a0");
+  row.id = `stage-${key}`;
+  swatch.style.setProperty("--color", `var(--${color})`);
   value.id = `value-${key}`;
   runs.id = `model-${key}`;
-  const row = el("div"), backend = el("span", "note");
-  backend.id = `backend-${key}`;
-  row.append(value, backend);
-  card.append(el("p", "", name.split(",")[0]), row, runs);
-  return card;
+  row.append(swatch, title, value, runs);
+  return row;
 }));
 
 async function settings() {
@@ -592,12 +584,12 @@ async function settings() {
   if (!response.ok) throw new Error(`Settings: HTTP ${response.status}`);
   const { min_silence_ms, languages, config } = await response.json();
   silenceMs = min_silence_ms;
-  $("silence").textContent = ms(silenceMs);
   for (const [key] of PARTS) {
     const { model_id, backend } = config[key].model;
-    $(`model-${key}`).textContent = $(`model-${key}`).title = model_id.split("/").at(-1);
-    $(`backend-${key}`).textContent = backend;
+    $(`model-${key}`).textContent = `${model_id.split("/").at(-1)} on ${backend}`;
   }
+  // The clock starts when the end of speech is detected, so say what comes before.
+  $("silence").textContent = `after ${ms(silenceMs)} of silence`;
   $("languages").replaceChildren(...languages.map((name) => {
     const label = el("label"), input = el("input");
     Object.assign(input, { type: "radio", name: "language", value: name, checked: name === config.session.language });
@@ -606,14 +598,7 @@ async function settings() {
   }));
 }
 settings().catch((error) => { $("status").textContent = error.message; });
-
-const empty = el("p");
-empty.id = "empty";
-empty.append(el("strong", "", "Ask where your parcel is."), el("br"),
-  "The numbers 4711, 4712 and 4713 exist. Use headphones, or the agent may interrupt itself.");
-$("talk").append(empty);
 draw();
-drawTimeline();
 </script>
 </body>
 </html>

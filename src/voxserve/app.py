@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from ray import serve
 
 from voxserve.backends.builtin import default_registry
@@ -37,6 +37,7 @@ from voxserve.vad import SileroVad, VadState
 log = logging.getLogger(__name__)
 web = FastAPI()
 HUD = Path(__file__).with_name("hud.html").read_text(encoding="utf-8")
+FONT = Path(__file__).parent / "fonts/archivo.woff2"
 
 
 def _replica_id() -> str:
@@ -188,6 +189,10 @@ class Ingress:
     @web.get("/", response_class=HTMLResponse)
     async def hud(self) -> str:
         return HUD
+
+    @web.get("/archivo.woff2")
+    async def font(self) -> FileResponse:
+        return FileResponse(FONT, media_type="font/woff2")
 
     @web.get("/settings")
     async def settings(self) -> dict[str, Any]:

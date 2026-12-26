@@ -41,6 +41,11 @@ The backend for each model is chosen in a config file. Each backend reports what
 With live transcripts on, as in the demo (`configs/gpu.yaml`): 824 ms p50 and 1,416 ms p95 over 100 turns.
 <!-- /results -->
 
+### German and English
+
+<!-- results:languages -->
+<!-- /results -->
+
 ## Concurrency
 
 <!-- results:concurrency -->

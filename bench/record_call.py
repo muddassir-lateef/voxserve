@@ -233,6 +233,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--chrome", help="browser to use instead of Playwright's own")
     parser.add_argument("--language", default="German")
-    parser.add_argument("--scheme", choices=["light", "dark"], default="dark")
+    parser.add_argument("--scheme", choices=["light", "dark"], default="light")
     args = parser.parse_args()
     asyncio.run(record(args.url, args.clips, args.out, args.chrome, args.language, args.scheme))

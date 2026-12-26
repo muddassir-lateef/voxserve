@@ -1,9 +1,11 @@
+import json
 import math
+from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
 
-from bench.report import budget_chart, concurrency_chart, fill, turn_at
+from bench.report import budget_chart, concurrency_chart, fill, languages, turn_at
 
 
 def turn(number: int, asr: float, llm: float, tts: float) -> dict[str, float]:
@@ -34,3 +36,21 @@ def test_only_the_named_block_changes() -> None:
     assert fill(readme, "x", "new") == readme.replace("old", "new")
     with pytest.raises(SystemExit):
         fill(readme, "z", "new")
+
+
+def test_languages_are_not_mixed_up(tmp_path: Path) -> None:
+    level = {"first_audio_ms": {"p50": 700, "p95": 1400}, "turns": 2, "replies_with_silence": 0}
+    for name, language in (("demo", "German"), ("demo_en", "German")):
+        folder = tmp_path / name
+        folder.mkdir()
+        config = {"session": {"language": language}}
+        summary = {"hardware": "a card", "config": config, "levels": [level]}
+        (folder / "summary.json").write_text(json.dumps(summary), "utf-8")
+        (folder / "turns.csv").write_text(
+            "turn,outcome,first_audio_ms\n1,x,700\n2,x,1400\n", "utf-8"
+        )
+    with pytest.raises(SystemExit, match="demo_en was measured in German"):
+        languages(tmp_path)
+    english = tmp_path / "demo_en/summary.json"
+    english.write_text(english.read_text("utf-8").replace("German", "English"), "utf-8")
+    assert "| English | 700 ms | 1,400 ms | 700 ms | 1,400 ms | 0 of 2 |" in languages(tmp_path)

@@ -204,7 +204,6 @@ def latency(results: Path) -> str:
         waits = [t["first_audio_ms"] for t in turns if t["turn"] == number]
         rows.append([f"of which: {question}", *(ms(percentile(waits, p)) for p in (50, 95, 99))])
     silence = sweep["config"]["vad"]["min_silence_ms"]
-    demo = json.loads((results / "demo/summary.json").read_text("utf-8"))["levels"][0]
     return "\n\n".join(
         [
             "![Latency budget](docs/latency-budget.svg)",
@@ -214,9 +213,36 @@ def latency(results: Path) -> str:
             "lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of "
             "turn and describes neither, so read the last two rows. The clock starts when the end "
             f"of speech is detected, which takes {silence} ms of silence first.",
-            "With live transcripts on, as in the demo (`configs/gpu.yaml`): "
-            f"{ms(demo['first_audio_ms']['p50'])} p50 and "
-            f"{ms(demo['first_audio_ms']['p95'])} p95 over {demo['turns']} turns.",
+        ]
+    )
+
+
+def languages(results: Path) -> str:
+    """The demo config, with live transcripts, in both languages."""
+    rows, machines = [], set[str]()
+    for name, language in (("demo", "German"), ("demo_en", "English")):
+        summary = json.loads((results / name / "summary.json").read_text("utf-8"))
+        if (ran := summary["config"]["session"]["language"]) != language:
+            raise SystemExit(f"{name} was measured in {ran}")
+        level = summary["levels"][0]
+        machines.add(summary["hardware"])
+        turns = read_turns(results / name / "turns.csv")
+        waits = [[t["first_audio_ms"] for t in turns if t["turn"] == n] for n in QUESTIONS]
+        rows.append(
+            [
+                language,
+                *(ms(level["first_audio_ms"][p]) for p in ("p50", "p95")),
+                *(ms(percentile(w, 50)) for w in waits),
+                f"{level['replies_with_silence']} of {level['turns']}",
+            ]
+        )
+    questions = [f"{q}, p50" for q in QUESTIONS.values()]
+    head = ["Language", "p50", "p95", *questions, "Replies with an audible gap"]
+    return "\n\n".join(
+        [
+            table(head, rows),
+            "Time to first audio with one caller and live transcripts on (`configs/gpu.yaml`), "
+            f"on {'; '.join(sorted(machines))}.",
         ]
     )
 
@@ -344,6 +370,7 @@ def main() -> None:
     readme = args.readme.read_text("utf-8")
     for name, section in {
         "latency": latency,
+        "languages": languages,
         "concurrency": concurrency,
         "backends": backends,
         "claims": claims,
