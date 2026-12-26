@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3: the full benchmark ran on one A5000 on 2026-12-26; results in `bench/results`, tables and charts in the README. One caller: simple questions about 650 ms p50, parcel lookups about 1.3 s. From 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. After an interruption the TTS stops within about 52 ms p50 and the LLM within 6 ms (`bench/cancel.py`). Not done: the demo video in both languages, which `bench/record_call.py` records, and any measurement in English (`demo_en` in `bench/run_all.sh`). The published image predates `bench/run_all.sh`. `configs/cpu-batching.yaml` has not been run through the app.
+**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3: the full benchmark ran on one A5000 on 2026-12-26; results in `bench/results`, tables and charts in the README. One caller: simple questions about 650 ms p50, parcel lookups about 1.3 s. From 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. After an interruption the TTS stops within about 52 ms p50 and the LLM within 6 ms (`bench/cancel.py`). English was measured with one caller only (`demo_en`), about as fast as German. Not done: publishing the demo video, which is cut locally from calls that `bench/record_call.py` records. The published image predates `bench/run_all.sh`. `configs/cpu-batching.yaml` has not been run through the app.
 
 ## Commands
 
@@ -76,7 +76,7 @@ The same model served by different runtimes, chosen by config with no code chang
 - `session.py`: one call's conversation logic. It does not import Ray, so it is tested with fakes.
 - `app.py`: Ray Serve deployments and the WebSocket ingress. The only module that imports Ray.
 - `telemetry.py`: spans, the CSV exporter, and `Served`, which carries who did the work.
-- `hud.html`: the live latency page. One file, no build step, served at `/`. It must fit 1920x980 without scrolling, because the demo video records it at that size.
+- `hud.html`: the live latency page. One file, no build step, served at `/`. It must fit 1920x980 without scrolling, because the demo video records it at that size. Its colours follow the speaker: orange for the caller and hearing them, black for the LLM, blue for the agent and making its speech. No cards, no coloured edges.
 - `vad.py`, `sentences.py`, `demo.py` (the scenario and tool, one per language in `SCENARIOS`), `client.py`.
 
 ### Barge-in

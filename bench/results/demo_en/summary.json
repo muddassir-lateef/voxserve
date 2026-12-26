@@ -1,0 +1,155 @@
+{
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "machine": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "warm_up": "one full call, discarded",
+  "target_ms": 800,
+  "turn_timeout_s": 60,
+  "ramp_s": 5,
+  "audio": "every call has its own inaudible noise, so vLLM cannot reuse cached audio",
+  "recordings": [
+    "1_where.wav",
+    "2_number.wav"
+  ],
+  "config": {
+    "session": {
+      "language": "English",
+      "voice": "Vivian",
+      "stream_speech": true,
+      "partial_every_ms": 500
+    },
+    "vad": {
+      "model_id": "onnx-community/silero-vad",
+      "filename": "onnx/model.onnx",
+      "revision": "e71cae966052b992a7eca6b17738916ce0eca4ec",
+      "threshold": 0.5,
+      "min_speech_ms": 160,
+      "min_silence_ms": 500,
+      "speech_pad_ms": 200
+    },
+    "telemetry": {
+      "csv_dir": "runs/traces"
+    },
+    "asr": {
+      "model": {
+        "backend": "vllm",
+        "model_id": "Qwen/Qwen3-ASR-1.7B",
+        "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+        "requires": [
+          "streaming"
+        ],
+        "batch": null,
+        "options": {
+          "gpu_memory_utilization": 0.26,
+          "max_model_len": 2048
+        }
+      },
+      "scaling": {
+        "min_replicas": 1,
+        "max_replicas": 1,
+        "num_cpus": 1.0,
+        "num_gpus": 0.25,
+        "max_ongoing_requests": 128,
+        "target_ongoing_requests": 2.0
+      },
+      "python": "/venvs/vllm/bin/python"
+    },
+    "llm": {
+      "model": {
+        "backend": "vllm",
+        "model_id": "Qwen/Qwen3.5-4B",
+        "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        "requires": [
+          "tools",
+          "streaming"
+        ],
+        "batch": null,
+        "options": {
+          "gpu_memory_utilization": 0.46,
+          "max_model_len": 4096
+        }
+      },
+      "scaling": {
+        "min_replicas": 1,
+        "max_replicas": 1,
+        "num_cpus": 1.0,
+        "num_gpus": 0.5,
+        "max_ongoing_requests": 128,
+        "target_ongoing_requests": 2.0
+      },
+      "python": "/venvs/vllm/bin/python"
+    },
+    "tts": {
+      "model": {
+        "backend": "transformers",
+        "model_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+        "requires": [
+          "streaming"
+        ],
+        "batch": null,
+        "options": {
+          "device": "cuda",
+          "dtype": "bfloat16",
+          "max_parallel": 16,
+          "compiled": true,
+          "first_chunk_frames": 3
+        }
+      },
+      "scaling": {
+        "min_replicas": 1,
+        "max_replicas": 1,
+        "num_cpus": 1.0,
+        "num_gpus": 0.25,
+        "max_ongoing_requests": 128,
+        "target_ongoing_requests": 2.0
+      },
+      "python": "/venvs/tts/bin/python"
+    }
+  },
+  "levels": [
+    {
+      "calls": 1,
+      "rounds": 50,
+      "seconds": 780.0,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "gpu": {
+        "utilisation_percent_p50": 36,
+        "peak_memory_mib": 21925
+      },
+      "turns": 100,
+      "answered": 100,
+      "outcomes": {
+        "complete": 100
+      },
+      "replies_with_silence": 0,
+      "silence_ms_p95": 0,
+      "asr_ms": {
+        "p50": 121.2,
+        "p95": 139.8,
+        "p99": 183.1
+      },
+      "llm_ms": {
+        "p50": 306.6,
+        "p95": 877.9,
+        "p99": 912.9
+      },
+      "tts_ms": {
+        "p50": 259.8,
+        "p95": 429.2,
+        "p99": 435.9
+      },
+      "first_audio_ms": {
+        "p50": 733.8,
+        "p95": 1243.8,
+        "p99": 1274.4
+      }
+    }
+  ],
+  "first_level_over_target": 1
+}

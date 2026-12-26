@@ -4,7 +4,7 @@ A real-time voice agent in German and English whose speech recognition, language
 
 > This is a benchmark and demo repository; it is not production software and nobody is running it as a service.
 
-**Demo video:** TODO (2 to 3 minutes, live German call with the latency HUD)
+**Demo video:** TODO (about 3 minutes: one call in English and one in German on the live page)
 
 ```mermaid
 flowchart LR
@@ -37,13 +37,17 @@ The backend for each model is chosen in a config file. Each backend reports what
 | of which: Parcel number, with lookup | 1,332 ms | 1,435 ms | 1,472 ms |
 
 100 turns, one call at a time, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. The stages are ranked separately, so a column does not add up. Half of the turns need a parcel lookup, for which the LLM runs twice. The overall p50 lies between the two kinds of turn and describes neither, so read the last two rows. The clock starts when the end of speech is detected, which takes 500 ms of silence first.
-
-With live transcripts on, as in the demo (`configs/gpu.yaml`): 824 ms p50 and 1,416 ms p95 over 100 turns.
 <!-- /results -->
 
 ### German and English
 
 <!-- results:languages -->
+| Language | p50 | p95 | Greeting and question, p50 | Parcel number, with lookup, p50 | Replies with an audible gap |
+| --- | --- | --- | --- | --- | --- |
+| German | 725 ms | 1,339 ms | 619 ms | 1,305 ms | 0 of 100 |
+| English | 734 ms | 1,244 ms | 647 ms | 1,213 ms | 0 of 100 |
+
+Time to first audio with one caller and live transcripts on (`configs/gpu.yaml`), on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
 <!-- /results -->
 
 ## Concurrency
@@ -132,7 +136,7 @@ python -m voxserve.app --config configs/gpu.yaml       # the demo, with live tra
 python -m voxserve.app --config configs/gpu-load.yaml  # without them, for load tests
 ```
 
-The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image is older than the benchmark scripts, the English version and the current live page, so clone this repository inside it to use them.
+The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image is older than the benchmark scripts, the English version, a fix to the call history and the current live page, so clone this repository inside it to use them.
 
 ![The Ray dashboard with all five deployments healthy, one replica each](docs/ray-dashboard.png)
 
@@ -175,7 +179,7 @@ Considered and rejected:
 - One rented GPU and one replica per model. The results show three models sharing a card, not scaling across machines.
 - The card serves one caller smoothly. From five callers on, replies contain audible gaps.
 - The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
-- The published measurements are in German. English uses the same models and code, but has not been measured yet.
+- English was only measured with one caller. The load test, the speech recognition comparison and the interruptions are in German.
 - Every caller says the same two sentences, and the reply times do not include a real network.
 - The backend comparison uses the 0.6B speech recognition model, because the ONNX export exists only in that size. The application uses the 1.7B.
 - Qwen3-ASR gives no word timestamps on vLLM. Only the `transformers` backend does, with a separate aligner model.

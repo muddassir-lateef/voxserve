@@ -110,7 +110,7 @@
     {
       "calls": 1,
       "rounds": 50,
-      "seconds": 799.7,
+      "seconds": 781.1,
       "peak_replicas": {
         "VadDeployment": 1,
         "ASRDeployment": 1,
@@ -119,8 +119,8 @@
         "Ingress": 1
       },
       "gpu": {
-        "utilisation_percent_p50": 32,
-        "peak_memory_mib": 21895
+        "utilisation_percent_p50": 35,
+        "peak_memory_mib": 21925
       },
       "turns": 100,
       "answered": 100,
@@ -128,26 +128,26 @@
         "complete": 100
       },
       "replies_with_silence": 0,
-      "silence_ms_p95": 1.8,
+      "silence_ms_p95": 0,
       "asr_ms": {
-        "p50": 142.4,
-        "p95": 159.8,
-        "p99": 185.9
+        "p50": 130.0,
+        "p95": 146.0,
+        "p99": 148.5
       },
       "llm_ms": {
-        "p50": 336.0,
-        "p95": 982.1,
-        "p99": 1015.6
+        "p50": 328.9,
+        "p95": 970.6,
+        "p99": 1007.5
       },
       "tts_ms": {
-        "p50": 238.4,
-        "p95": 306.1,
-        "p99": 343.3
+        "p50": 222.0,
+        "p95": 247.1,
+        "p99": 266.6
       },
       "first_audio_ms": {
-        "p50": 824.0,
-        "p95": 1416.2,
-        "p99": 1438.0
+        "p50": 725.1,
+        "p95": 1339.3,
+        "p99": 1361.9
       }
     }
   ],
