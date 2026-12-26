@@ -11,6 +11,7 @@ from bench.report import (
     fill,
     languages,
     replicas_note,
+    scaling,
     turn_at,
 )
 
@@ -68,3 +69,37 @@ def test_languages_are_not_mixed_up(tmp_path: Path) -> None:
     english = tmp_path / "demo_en/summary.json"
     english.write_text(english.read_text("utf-8").replace("German", "English"), "utf-8")
     assert "| English | 700 ms | 1,400 ms | 700 ms | 1,400 ms | 0 of 2 |" in languages(tmp_path)
+
+
+def test_scaling_reports_when_the_second_copy_was_ready(tmp_path: Path) -> None:
+    def save(name: str, hardware: str, changes: list[dict[str, object]]) -> None:
+        level = {
+            "calls": 10,
+            "seconds": 300.0,
+            "turns": 20,
+            "answered": 20,
+            "replies_with_silence": 3,
+            "first_audio_ms": {"p50": 900, "p95": None},
+            "gpu": {"utilisation_percent_p50_while_replying": 70, "peak_memory_mib": 2048},
+            "replica_changes": changes,
+        }
+        (tmp_path / name).mkdir(exist_ok=True)
+        summary = {"hardware": hardware, "levels": [level]}
+        (tmp_path / name / "summary.json").write_text(json.dumps(summary), "utf-8")
+
+    ready = {"at_s": 95.2, "deployment": "TTSDeployment", "running": 2}
+    save("scale_1", "a card", [])
+    save("scale_2", "a card", [])
+    save("scale_auto", "a card", [ready])
+    (tmp_path / "scale_auto/turns.csv").write_text(
+        "call_began_s,first_audio_ms\n0,2000\n95.1,3000\n96,1000\n", "utf-8"
+    )
+    text = scaling(tmp_path)
+    assert "ready 95 s after" in text
+    assert "before it was ready: p50 2,000 ms, p95 3,000 ms" in text
+    assert "Calls after: p50 1,000 ms" in text
+    save("scale_auto", "a card", [])
+    assert "no second copy became ready in 300 s" in scaling(tmp_path)
+    save("scale_auto", "another card", [ready])
+    with pytest.raises(SystemExit, match="different machines"):
+        scaling(tmp_path)

@@ -326,6 +326,70 @@ def concurrency(results: Path) -> str:
     )
 
 
+def scaling(results: Path) -> str:
+    """One against two copies of the speech model, then Ray adding the second itself."""
+    runs = {
+        copies: json.loads((results / f"scale_{copies}/summary.json").read_text("utf-8"))
+        for copies in ("1", "2", "auto")
+    }
+    if len(machines := {run["hardware"] for run in runs.values()}) != 1:
+        raise SystemExit(f"the scaling runs are from different machines: {machines}")
+    rows = []
+    for one, two in zip(runs["1"]["levels"], runs["2"]["levels"], strict=True):
+        if one["calls"] != two["calls"]:
+            raise SystemExit("the scaling runs tested different levels")
+        for copies, level in (("1", one), ("2", two)):
+            wait, gpu = level["first_audio_ms"], level["gpu"]
+            rows.append(
+                [
+                    str(level["calls"]) if copies == "1" else "",
+                    copies,
+                    ms(wait["p50"]),
+                    ms(wait["p95"]),
+                    f"{level['answered']} of {level['turns']}",
+                    f"{level['replies_with_silence']} of {level['turns']}",
+                    f"{gpu['utilisation_percent_p50_while_replying']}%",
+                    f"{gpu['peak_memory_mib'] / 1024:.1f} GiB",
+                ]
+            )
+    head = ["Callers", "Speech copies", "p50", "p95", "Answered", "Replies with an audible gap"]
+    head += ["GPU busy (p50)", "Peak GPU memory"]
+    [level] = runs["auto"]["levels"]
+    added = [
+        change["at_s"]
+        for change in level["replica_changes"]
+        if change["deployment"] == "TTSDeployment" and change["running"] == 2
+    ]
+    if added:
+        with (results / "scale_auto/turns.csv").open(encoding="utf-8") as file:
+            turns = [
+                (float(row["call_began_s"]) >= added[0], float(row["first_audio_ms"] or "inf"))
+                for row in csv.DictReader(file)
+            ]
+        before, after = (
+            [wait for is_after, wait in turns if is_after is side] for side in (False, True)
+        )
+        automatic = (
+            f"With {level['calls']} callers, the second copy was ready {added[0]:.0f} s after the "
+            "load began. Ray waits before it acts, and the model has to load and warm up. "
+            f"Calls that began before it was ready: p50 {ms(percentile(before, 50))}, "
+            f"p95 {ms(percentile(before, 95))}. Calls after: p50 {ms(percentile(after, 50))}, "
+            f"p95 {ms(percentile(after, 95))}."
+        )
+    else:
+        automatic = (
+            f"With {level['calls']} callers, no second copy became ready in "
+            f"{level['seconds']:.0f} s."
+        )
+    return "\n\n".join(
+        [
+            table(head, rows),
+            f"**Ray scaling by itself** (`configs/gpu-scale-auto.yaml`): {automatic}",
+            f"Measured on {machines.pop()}. GPU busy counts only the time when a reply was due.",
+        ]
+    )
+
+
 def backends(results: Path) -> str:
     found = {
         name: json.loads((results / f"asr/{name}.json").read_text("utf-8")) for name in RUNTIMES
@@ -428,6 +492,7 @@ def main() -> None:
         "latency": latency,
         "languages": languages,
         "concurrency": concurrency,
+        "scaling": scaling,
         "backends": backends,
         "claims": claims,
         "interruptions": interruptions,

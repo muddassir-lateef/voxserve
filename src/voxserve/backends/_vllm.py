@@ -22,6 +22,8 @@ class EngineOptions(BaseModel):
     max_model_len: int
     """Longest prompt plus reply, in tokens."""
     max_num_seqs: int = 64
+    max_num_batched_tokens: int | None = None
+    """Tokens per step. Fewer need less working memory. None leaves it to vLLM."""
     dtype: str = "bfloat16"
 
 
@@ -42,7 +44,7 @@ class Engine:
             tokenizer_revision=cfg.revision,
             # Stay in this replica. Inside Ray, vLLM might start its own actors.
             distributed_executor_backend="uni",
-            **opts.model_dump(),
+            **opts.model_dump(exclude_none=True),
             **engine_args,
         )
 

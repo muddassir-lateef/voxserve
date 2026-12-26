@@ -44,7 +44,7 @@ Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on
 - **It behaves like a phone call.** The agent starts speaking before its answer is complete, stops when you talk over it, and looks things up while you wait.
 - **Change the engine, not the code.** The same model can run on vLLM, transformers or ONNX, chosen in a config file. What an engine cannot do is reported as an error, never hidden.
 - **Every millisecond has an owner.** Each turn is one trace. A live page shows both voices, the transcript and what each model is doing, as it happens.
-- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly; from five on, replies have audible gaps. That is with one copy of each model; scaling out is [not tested yet](#limitations).
+- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly; from five on, replies have audible gaps. A second copy of the speech model on the same card [does not help](#scaling-out).
 - **Vendor claims, tested.** Two speed claims from the model cards, [measured again](#vendor-claims-tested) on this card.
 
 > This is a benchmark and demo repository. It is not production software, and nobody is running it as a service.
@@ -154,6 +154,39 @@ The p95 first misses 800 ms at **1 caller**, the lowest level tested.
 **Every level ran with one replica per model, because the config allows no more** (`max_replicas: 1`). This sweep does not test autoscaling. GPU busy is the median over a whole level, including the start of the calls and the pauses between rounds, so it reads low.
 <!-- /results -->
 
+### Scaling out
+
+With 50 callers or more, most of the wait is for the speech model. Would a second copy of it help? Not on the same card.
+
+<!-- results:scaling -->
+| Callers | Speech copies | p50 | p95 | Answered | Replies with an audible gap | GPU busy (p50) | Peak GPU memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 758 ms | 1,345 ms | 100 of 100 | 0 of 100 | 39% | 17.7 GiB |
+|  | 2 | 798 ms | 1,362 ms | 100 of 100 | 0 of 100 | 38% | 22.3 GiB |
+| 5 | 1 | 1,036 ms | 2,306 ms | 100 of 100 | 50 of 100 | 55% | 17.6 GiB |
+|  | 2 | 1,247 ms | 2,597 ms | 100 of 100 | 70 of 100 | 97% | 22.2 GiB |
+| 10 | 1 | 1,311 ms | 3,301 ms | 100 of 100 | 92 of 100 | 59% | 17.9 GiB |
+|  | 2 | 1,577 ms | 3,603 ms | 100 of 100 | 100 of 100 | 97% | 22.6 GiB |
+| 20 | 1 | 3,567 ms | 7,868 ms | 120 of 120 | 119 of 120 | 55% | 18.2 GiB |
+|  | 2 | 3,536 ms | 7,884 ms | 120 of 120 | 120 of 120 | 98% | 23.0 GiB |
+| 50 | 1 | 13,719 ms | 20,087 ms | 100 of 100 | 99 of 100 | 100% | 18.7 GiB |
+|  | 2 | 13,105 ms | 20,967 ms | 100 of 100 | 100 of 100 | 100% | 23.4 GiB |
+| 100 | 1 | 34,599 ms | no answer | 167 of 200 | 163 of 200 | 100% | 19.7 GiB |
+|  | 2 | 24,731 ms | no answer | 114 of 200 | 114 of 200 | 100% | 23.5 GiB |
+
+**Ray scaling by itself** (`configs/gpu-scale-auto.yaml`): With 10 callers, the second copy was ready 146 s after the load began. Ray waits before it acts, and the model has to load and warm up. Calls that began before it was ready: p50 2,010 ms, p95 5,084 ms. Calls after: p50 1,615 ms, p95 3,708 ms.
+
+Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. GPU busy counts only the time when a reply was due.
+<!-- /results -->
+
+**What this shows**
+
+- **The card is the limit, not the number of copies.** The second copy keeps the GPU busy nearly all the time from 5 callers on, but replies do not come sooner in any useful way: slower at 5 and 10 callers, about the same at 20 and 50. The likely reason is that the copies compete for the card, with each other and with the LLM.
+- **At 100 callers, two copies are worse.** Fewer turns were answered, because 85 failed with an error. The lower p50 is no gain: failed turns leave less work for the rest. That run's log was not kept, but a trial run with the same settings failed with the same kind of error, and there the card's memory was full and the LLM's engine had crashed. Ray's GPU shares are bookkeeping and do not prevent this.
+- **Ray scales by itself, but too slowly for a sudden rush of calls.** The slowest replies did improve once the second copy was ready. That is probably not extra speed: in that run each copy takes at most 8 sentences at a time, so one copy alone made callers queue. In the table above, one copy takes 16 and two copies take 8 each.
+
+**What had to change to fit two copies.** These runs use the 0.6B speech recognition model instead of the 1.7B, and smaller vLLM memory limits (`configs/gpu-scale-*.yaml`), so compare them with each other and not with the sweep above. Two cards, with a speech model on each, were not tested.
+
 ### Interruptions
 
 When the caller talks over the agent, or goes on after a pause, the work in progress is cancelled. This is how long each model kept going after the app decided to stop:
@@ -232,7 +265,7 @@ Considered and rejected:
 
 ## Limitations
 
-- **Autoscaling is wired up but untested.** Every measurement used one replica per model, because the configs set `max_replicas: 1`: the two vLLM engines reserve 72% of the card, and with the speech model little is left for a second copy of anything. The results show three models sharing a card. They do not show how far more replicas would get.
+- **Scaling was only tested on one card, and only for the speech model.** Everything outside [Scaling out](#scaling-out) ran with one replica per model. Each scaling setup ran once. How far more cards would get is not measured.
 - The card serves one caller smoothly. From five callers on, replies contain audible gaps.
 - The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
 - English was only measured with one caller. The load test, the speech recognition comparison and the interruptions are in German.

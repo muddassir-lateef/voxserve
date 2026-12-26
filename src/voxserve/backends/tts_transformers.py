@@ -97,18 +97,22 @@ class TransformersTts:
         return Capabilities.of({Feature.STREAMING}, {Feature.BATCHING})
 
     def load(self, cfg: ModelConfig) -> None:
+        self._opts = opts = Options.model_validate(cfg.options)
+        # Compiling allocates memory too, so the lock covers everything.
+        with one_load_at_a_time(opts.device):
+            self._load(cfg, opts)
+
+    def _load(self, cfg: ModelConfig, opts: Options) -> None:
         import torch
         from qwen_tts import Qwen3TTSModel
 
-        self._opts = opts = Options.model_validate(cfg.options)
         torch.set_num_threads(opts.threads)
-        with one_load_at_a_time(opts.device):
-            self._tts = Qwen3TTSModel.from_pretrained(
-                cfg.model_id,
-                revision=cfg.revision,
-                device_map=opts.device,
-                dtype=getattr(torch, opts.dtype),
-            )
+        self._tts = Qwen3TTSModel.from_pretrained(
+            cfg.model_id,
+            revision=cfg.revision,
+            device_map=opts.device,
+            dtype=getattr(torch, opts.dtype),
+        )
         self._running = _Generation()
         self._slots = _Slots(opts.max_parallel)
         self._voice = self._tts.get_supported_speakers()[0]
