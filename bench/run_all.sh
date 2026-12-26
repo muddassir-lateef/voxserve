@@ -55,7 +55,7 @@ load() { # load <name> <config> <levels> [language] [recordings]
     start_app "$2"
     rm -rf "${work:?}/$1"
     "$venvs/main/bin/python" -m bench.load --gpu --hardware "$HARDWARE" --levels "$3" \
-        --language "${4:-German}" --min-turns 100 --out "$work/$1" \
+        --language "${4:-German}" --min-turns "${MIN_TURNS:-100}" --out "$work/$1" \
         "${5:-runs/caller}"/1_where.wav "${5:-runs/caller}"/2_number.wav
     stop_app
     mkdir -p "$out/$1"
@@ -102,6 +102,9 @@ speed tts_claim_0.6b.jsonl --parallel 1 --rounds 100 --first-chunk-frames 1 \
 
 # The whole application: the sweep, and the demo config with live transcripts.
 load sweep configs/gpu-load.yaml 1,5,10,20,50,100
+load scale_1 configs/gpu-scale-1.yaml 1,5,10,20,50,100
+load scale_2 configs/gpu-scale-2.yaml 1,5,10,20,50,100
+MIN_TURNS=400 load scale_auto configs/gpu-scale-auto.yaml 10
 load demo configs/gpu.yaml 1
 load demo_en configs/gpu.yaml 1 English runs/caller-en
 

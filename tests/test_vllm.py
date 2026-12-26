@@ -174,12 +174,14 @@ def test_every_engine_must_state_its_memory_share() -> None:
         EngineOptions.model_validate({"max_model_len": 1024})
 
 
-@pytest.mark.parametrize("name", ["gpu", "gpu-2b"])
+@pytest.mark.parametrize("name", ["gpu", "gpu-2b", "gpu-scale-1", "gpu-scale-2", "gpu-scale-auto"])
 def test_gpu_configs_leave_room_for_the_tts(name: str) -> None:
     cfg = load_config(CONFIGS / f"{name}.yaml")
     engines = sum(d.model.options["gpu_memory_utilization"] for d in (cfg.asr, cfg.llm))
-    # 4.5 GB of TTS weights, plus an allowance for its cache and CUDA itself.
-    assert (1 - engines) * 24 >= 6
+    # Per copy of the TTS: 4.5 GB of weights, its cache, and CUDA itself. Measured with
+    # one caller on an A5000: 4.1 GiB, so the scaling configs are a tight fit.
+    copies = cfg.tts.scaling.max_replicas
+    assert (1 - engines) * 24 >= (6 if copies == 1 else 4.4 * copies)
     assert (
         sum(d.scaling.num_gpus * d.scaling.max_replicas for d in (cfg.asr, cfg.llm, cfg.tts)) <= 1
     )
@@ -252,3 +254,12 @@ def test_the_load_config_differs_only_in_partial_transcripts() -> None:
     assert load.session.partial_every_ms is None
     quiet = demo.session.model_copy(update={"partial_every_ms": None})
     assert demo.model_copy(update={"session": quiet}) == load
+
+
+def test_the_scaling_configs_differ_only_in_copies_of_the_tts() -> None:
+    one, two, auto = (load_config(CONFIGS / f"gpu-scale-{n}.yaml") for n in ("1", "2", "auto"))
+    for cfg in (two, auto):
+        assert (cfg.session, cfg.vad, cfg.asr, cfg.llm) == (one.session, one.vad, one.asr, one.llm)
+        assert cfg.tts.model.options | {"max_parallel": 16} == one.tts.model.options
+        assert cfg.tts.scaling.max_replicas * cfg.tts.model.options["max_parallel"] == 16
+    assert (two.tts.scaling.min_replicas, auto.tts.scaling.min_replicas) == (2, 1)

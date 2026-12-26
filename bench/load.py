@@ -19,7 +19,7 @@ import platform
 import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +47,8 @@ class Turn:
     first_audio_ms: float = math.inf
     silence_ms: float = 0
     """Total silence inside the reply, because speech arrived late."""
+    call_began_s: float = 0
+    """Since the level started. Shows what changed when a replica was added."""
 
 
 class Playback:
@@ -143,8 +145,16 @@ def fresh(pcm: bytes) -> bytes:
 
 
 async def one_call(
-    url: str, audio: Sequence[bytes], calls: int, number: int, delay_s: float, timeout_s: float
+    url: str,
+    audio: Sequence[bytes],
+    calls: int,
+    number: int,
+    delay_s: float,
+    timeout_s: float,
+    replying: set[int] | None = None,
 ) -> list[Turn]:
+    """`replying` holds the calls that are owed a reply, for `watch_gpu`."""
+    replying = set() if replying is None else replying
     await asyncio.sleep(delay_s)
     events: list[dict[str, Any]] = []
     failure = None
@@ -153,6 +163,10 @@ async def one_call(
     def on_event(event: dict[str, Any]) -> None:
         events.append(event)
         playback.event(event)
+        if event["name"] == "vad.speech_end":
+            replying.add(number)
+        elif event["name"] in ("turn.complete", "turn.resumed"):
+            replying.discard(number)
 
     try:
         await call(
@@ -165,6 +179,8 @@ async def one_call(
         )
     except Exception as exc:  # a failed call is a result, not a reason to stop
         failure = type(exc).__name__
+    finally:
+        replying.discard(number)
     return turns_of(events, calls, number, len(audio), failure, playback.silence_ms)
 
 
@@ -176,16 +192,21 @@ async def get(host: str, path: str) -> Any:
         return response.json()
 
 
-async def watch_replicas(host: str, peak: dict[str, int]) -> None:
-    """Keep the highest number of running replicas seen per deployment."""
+async def watch_replicas(host: str, peak: dict[str, int], changes: list[dict[str, Any]]) -> None:
+    """Keep the most running replicas seen per deployment, and when the number changed."""
+    began, last = time.perf_counter(), dict[str, int]()
     while True:
         for name, running in (await get(host, "replicas")).items():
             peak[name] = max(peak.get(name, 0), running)
+            if last.setdefault(name, running) != running:
+                at = round(time.perf_counter() - began, 1)
+                changes.append({"at_s": at, "deployment": name, "running": running})
+                last[name] = running
         await asyncio.sleep(2)
 
 
-async def watch_gpu(samples: list[tuple[int, int]]) -> None:
-    """Collect (utilisation in percent, memory in MiB) twice a second."""
+async def watch_gpu(samples: list[tuple[int, int, bool]], replying: set[int]) -> None:
+    """Twice a second: utilisation in percent, memory in MiB, and whether a reply was due."""
     query = "--query-gpu=utilization.gpu,memory.used"
     while True:
         process = await asyncio.create_subprocess_exec(
@@ -193,7 +214,7 @@ async def watch_gpu(samples: list[tuple[int, int]]) -> None:
         )
         out, _ = await process.communicate()
         utilisation, memory = out.decode().splitlines()[0].split(",")
-        samples.append((int(utilisation), int(memory)))
+        samples.append((int(utilisation), int(memory), bool(replying)))
         await asyncio.sleep(0.5)
 
 
@@ -228,22 +249,30 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
         writer.writeheader()
         for calls in args.levels:
             peak: dict[str, int] = {}
-            gpu: list[tuple[int, int]] = []
-            watchers = [asyncio.create_task(watch_replicas(args.host, peak))]
-            if args.gpu:
-                watchers.append(asyncio.create_task(watch_gpu(gpu)))
-            turns: list[Turn] = []
+            gpu: list[tuple[int, int, bool]] = []
+            replying: set[int] = set()
             began = time.perf_counter()
+            changes: list[dict[str, Any]] = []
+            watchers = [asyncio.create_task(watch_replicas(args.host, peak, changes))]
+            if args.gpu:
+                watchers.append(asyncio.create_task(watch_gpu(gpu, replying)))
+            turns: list[Turn] = []
             rounds = max(args.rounds, math.ceil(args.min_turns / (calls * len(audio))))
             for _ in range(rounds):
                 # Spread the starts out: real callers do not all speak in step.
+                since = time.perf_counter() - began
+                starts = [args.ramp * i / calls for i in range(calls)]
                 rows = await asyncio.gather(
                     *(
-                        one_call(url, audio, calls, i, args.ramp * i / calls, args.timeout)
-                        for i in range(calls)
+                        one_call(url, audio, calls, i, start, args.timeout, replying)
+                        for i, start in enumerate(starts)
                     )
                 )
-                turns.extend(turn for row in rows for turn in row)
+                turns.extend(
+                    replace(turn, call_began_s=round(since + start, 1))
+                    for start, row in zip(starts, rows, strict=True)
+                    for turn in row
+                )
             for watcher in watchers:
                 if watcher.done():
                     watcher.result()  # raises: these numbers are part of the result
@@ -253,9 +282,13 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
                 "rounds": rounds,
                 "seconds": round(time.perf_counter() - began, 1),
                 "peak_replicas": peak,
+                "replica_changes": changes,
                 "gpu": {
-                    "utilisation_percent_p50": percentile([u for u, _ in gpu], 50),
-                    "peak_memory_mib": max(m for _, m in gpu),
+                    "utilisation_percent_p50": percentile([u for u, _, _ in gpu], 50),
+                    "utilisation_percent_p50_while_replying": percentile(
+                        [u for u, _, due in gpu if due] or [0], 50
+                    ),
+                    "peak_memory_mib": max(m for _, m, _ in gpu),
                 }
                 if gpu
                 else None,
