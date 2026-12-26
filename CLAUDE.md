@@ -15,7 +15,7 @@ Work in phases and **stop at each boundary for review**.
 3. **GPU run.** Metered, 10 to 12 GPU-hours over two or three sessions.
 4. **Write-up.** README, charts, numbers.
 
-**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-1f9e12a`, which predates the fixes below; upload newer source to the pod or rebuild. Phase 3 has started: on 2026-12-26 `configs/gpu.yaml` ran full German calls and short load tests on one A5000 (21.9 of 24.5 GB used at 10 callers). Those were checks, not benchmarks. One caller is typically under 800 ms; turns that look a parcel up are not. Open: from 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. Sweep with `configs/gpu-load.yaml`. `configs/cpu-batching.yaml` has not been run through the app.
+**Status:** Phase 1 complete. Phase 2 complete: image `muddassirlateef/voxserve:gpu-6216035`, scanned for secrets. Phase 3 has started: on 2026-12-26 `configs/gpu.yaml` ran full German calls and short load tests on one A5000 (21.9 of 24.5 GB used at 10 callers). Those were checks, not benchmarks. One caller is typically under 800 ms; turns that look a parcel up are not. Open: from 5 callers on, replies have audible gaps, because a speech step that takes 42 ms alone takes 75 ms or more while the LLM shares the card. Sweep with `configs/gpu-load.yaml`. `configs/cpu-batching.yaml` has not been run through the app.
 
 ## Commands
 
