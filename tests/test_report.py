@@ -143,5 +143,5 @@ def test_a_comparison_names_the_callers_served_without_a_gap(tmp_path: Path) -> 
         (tmp_path / name / "summary.json").write_text(json.dumps(run), "utf-8")
     text = comparison(tmp_path, {"a": "One", "b": "Two"})
     assert "| 3 | 3/10 | 9/10 |" in text
-    assert "without a single audible gap: one: 2; two: none, already at 2." in text
+    assert "without a single audible gap: one: 2; two: fewer than 2." in text
     assert "fullest card: 20.0 GiB" in text

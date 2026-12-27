@@ -1,5 +1,6 @@
 # gpu.yaml without partial transcripts, for the concurrency sweep. They only feed the
-# live page, and transcribing every caller twice a second slows all replies.
+# live page, and transcribing every caller twice a second slows all replies. The
+# speech limit differs too: see tts.
 session:
   language: German
   voice: Vivian
@@ -41,5 +42,6 @@ tts: # 4.5 GB of weights
     model_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
     revision: 0c0e3051f131929182e2c023b9537f8b1c68adfe
     requires: [streaming]
-    # 16 is past the real-time cliff: see "The real-time cliff" in the README.
+    # 16 is past the real-time cliff: see "The best limit" in the README. It stays here
+    # because the published sweep ran with it.
     options: { device: cuda, dtype: bfloat16, max_parallel: 16, compiled: true, first_chunk_frames: 3 }

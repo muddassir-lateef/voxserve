@@ -496,12 +496,19 @@ def comparison(results: Path, runs: dict[str, str]) -> str:
     parts.append(
         f"Measured on {machines.pop()}. Peak memory of the fullest card: {max(peaks):.1f} GiB."
     )
+    best = {n: gapless(run["levels"]) for n, run in found.items()}
     served = [
-        f"{name.lower()}: {gapless(found[n]['levels']) or f'none, already at {min(counts)}'}"
-        for n, name in runs.items()
+        f"{name.lower()}: {best[n] or f'fewer than {min(counts)}'}" for n, name in runs.items()
     ]
-    parts.insert(1, f"Most callers without a single audible gap: {'; '.join(served)}.")
-    return "\n\n".join(parts)
+    if any(best.values()):
+        parts.insert(1, f"Most callers without a single audible gap: {'; '.join(served)}.")
+    else:
+        parts.insert(1, f"Every column has gaps, even at {callers(min(counts))}.")
+    waiting = parts.pop(3)
+    details = (
+        f"<details>\n<summary>What the speech queue costs</summary>\n\n{waiting}\n\n</details>"
+    )
+    return "\n\n".join([*parts, details])
 
 
 def limits(results: Path) -> str:
@@ -626,7 +633,6 @@ def main() -> None:
         "realtime": realtime,
         "limits": limits,
         "scaling": scaling,
-        "cards": cards,
         "backends": backends,
         "claims": claims,
         "interruptions": interruptions,

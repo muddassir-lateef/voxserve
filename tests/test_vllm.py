@@ -249,11 +249,13 @@ def test_ray_lets_enough_sentences_through_to_fill_the_tts(name: str) -> None:
     assert tts.scaling.max_ongoing_requests >= tts.model.options["max_parallel"]
 
 
-def test_the_load_config_differs_only_in_partial_transcripts() -> None:
-    demo, load = (load_config(CONFIGS / f"{n}.yaml") for n in ("gpu", "gpu-load"))
-    assert load.session.partial_every_ms is None
-    quiet = demo.session.model_copy(update={"partial_every_ms": None})
-    assert demo.model_copy(update={"session": quiet}) == load
+def test_the_load_config_differs_only_in_partial_transcripts_and_the_speech_limit() -> None:
+    demo, load = (load_config(CONFIGS / f"{n}.yaml").model_dump() for n in ("gpu", "gpu-load"))
+    assert load["session"].pop("partial_every_ms") is None
+    demo["session"].pop("partial_every_ms")
+    limits = [cfg["tts"]["model"]["options"].pop("max_parallel") for cfg in (demo, load)]
+    assert limits == [8, 16]  # the best one, and the one the published sweep ran with
+    assert demo == load
 
 
 def test_the_scaling_configs_differ_only_in_copies_of_the_tts() -> None:
