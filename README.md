@@ -286,7 +286,23 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 - **Splitting the batch costs speed.** With 5 callers neither limit matters, because there are never 16 or even 8 sentences to make. Yet two copies had more replies with gaps than one (70 against 50 of 100). One copy makes all sentences in shared steps. Two copies are separate processes that take turns on the card, each with a smaller and less efficient batch. This measurement cannot separate the lost batching from the cost of a second process.
 - **Ray scales by itself, but too slowly for a sudden rush of calls.** The slowest replies did improve once the second copy was ready. That is probably not extra speed: in that run each copy takes at most 8 sentences at a time, so one copy alone made callers queue. In the table above, one copy takes 16 and two copies take 8 each.
 
-**What had to change to fit two copies.** These runs use the 0.6B speech recognition model instead of the 1.7B, and smaller vLLM memory limits (`configs/gpu-scale-*.yaml`), so compare them with each other and not with the sweep above. Two cards, with a speech model on each, were not tested.
+**What had to change to fit two copies.** These runs use the 0.6B speech recognition model instead of the 1.7B, and smaller vLLM memory limits (`configs/gpu-scale-*.yaml`), so compare them with each other and not with the sweep above.
+
+### Is it the shared card?
+
+**Not measured yet. This is a prediction, written down before the test so that it cannot be fitted to the result.**
+
+The speech model alone on a card makes one sentence at 1.95 times real time, and playback needs 1.33 times. That leaves about 32% of the card for everything else. If sharing the card with the LLM is what causes the gaps, anything that takes more than about a third of it should break the deadline.
+
+The test uses the same calls with 1, 2, 3, 5 and 10 callers and at most 8 sentences at once, in three setups on the same machine with two A5000s:
+
+| Setup | If sharing the card is the cause |
+| --- | --- |
+| A. Everything on one card | Gaps from two callers on, as above |
+| B. Two cards, a copy of the speech model on each | Closer to A than to C, because one copy still sits next to the LLM |
+| C. Two cards, the speech model alone on the second | No gaps with several callers |
+
+**If C still has gaps, the explanation is wrong.**
 
 ### Interruptions
 
