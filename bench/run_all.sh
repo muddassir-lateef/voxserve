@@ -105,6 +105,16 @@ load sweep configs/gpu-load.yaml 1,5,10,20,50,100
 load scale_1 configs/gpu-scale-1.yaml 1,5,10,20,50,100
 load scale_2 configs/gpu-scale-2.yaml 1,5,10,20,50,100
 MIN_TURNS=400 load scale_auto configs/gpu-scale-auto.yaml 10
+
+# How many sentences the speech model may make at once, against callers without gaps.
+fine=2,3,4,5,6,8,10,15,20
+at_once() { # at_once <number> [config]: the config with that limit, to stdout's file name
+    local made=$work/at_once_$1_$(basename "${2:-configs/gpu-load.yaml}")
+    sed "s/max_parallel: [0-9]*/max_parallel: $1/" "${2:-configs/gpu-load.yaml}" >"$made"
+    grep -q "max_parallel: $1," "$made" && echo "$made"
+}
+for limit in 8 4 2 16; do load "parallel_$limit" "$(at_once "$limit")" "$fine"; done
+
 load demo configs/gpu.yaml 1
 load demo_en configs/gpu.yaml 1 English runs/caller-en
 

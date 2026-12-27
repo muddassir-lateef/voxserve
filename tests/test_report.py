@@ -12,8 +12,10 @@ from bench.report import (
     languages,
     replicas_note,
     scaling,
+    speed_needed,
     turn_at,
 )
+from voxserve.backends._codec import Chunking
 
 
 def turn(number: int, asr: float, llm: float, tts: float) -> dict[str, float]:
@@ -43,6 +45,13 @@ def test_a_replica_cap_is_not_presented_as_a_scaling_result() -> None:
     assert "does not test autoscaling" in replicas_note(config)
     config["tts"] = {"scaling": {"max_replicas": 2}}
     assert replicas_note(config) == "Most replicas the config allows: ASR 1, LLM 1, TTS 2."
+
+
+def test_the_second_chunk_sets_the_speed_playback_needs() -> None:
+    # 3 frames play while 4 more are made.
+    assert speed_needed(Chunking(first=3, most=12)) == pytest.approx(4 / 3)
+    # Equal chunks only have to keep up.
+    assert speed_needed(Chunking(first=12, most=12)) == 1
 
 
 def test_only_the_named_block_changes() -> None:

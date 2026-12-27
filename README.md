@@ -154,6 +154,40 @@ The p95 first misses 800 ms at **1 caller**, the lowest level tested.
 **Every level ran with one replica per model, because the config allows no more** (`max_replicas: 1`). This sweep does not test autoscaling. GPU busy is the median over a whole level, including the start of the calls and the pauses between rounds, so it reads low.
 <!-- /results -->
 
+### Where the time goes
+
+<!-- results:stages -->
+| p50 by stage | 1 caller | 5 callers | 10 callers | 20 callers | 50 callers | 100 callers | Growth |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Speech recognition | 145 ms | 180 ms | 285 ms | 354 ms | 373 ms | 584 ms | 4 times |
+| LLM, first sentence | 408 ms | 487 ms | 740 ms | 1,525 ms | 2,369 ms | 3,689 ms | 9 times |
+| Speech synthesis, first audio | 223 ms | 290 ms | 750 ms | 1,110 ms | 10,944 ms | 31,107 ms | 140 times |
+<!-- /results -->
+
+From 50 callers on, **speech synthesis is most of the wait**, and it grows far faster than anything else. Up to 20 callers the LLM takes about as long or longer to reach its first sentence. Its p50 needs care: greetings are fast and parcel lookups slow, and the median falls between the two groups. As in the sweep, whose data this is, unanswered turns count as the slowest.
+
+### The real-time cliff
+
+A voice has a deadline that a chatbot does not: each sentence must be made faster than it plays. The application starts speaking after 240 ms of audio, and the next piece is 320 ms long. So speech must be made at 1.33 times real time, or the caller hears a gap. Below 1.00x a gap cannot be avoided, unless the caller waits longer for the reply to start.
+
+<!-- results:realtime -->
+| Sentences at once | Speed of each, p50 | Slowest 5% | Sentences with a gap | Speed of all together |
+| --- | --- | --- | --- | --- |
+| 1 | 1.95x | 1.84x | 0 of 8 | 1.99x |
+| 2 | 1.74x | 1.62x | 0 of 16 | 3.48x |
+| 4 | 1.56x | 1.46x | 1 of 32 | 5.90x |
+| 8 | 1.14x | 1.05x | 57 of 64 | 8.81x |
+| 16 | 0.83x | 0.77x | 128 of 128 | 12.63x |
+
+The speed that playback needs, **1.33x real time**, is lost **between 4 and 8 sentences at once**. Real time itself, 1.00x, is lost between 8 and 16.
+
+The speech model alone, without the LLM or speech recognition, on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Here every late chunk counts as a gap, however short.
+<!-- /results -->
+
+**The card is not out of throughput when voices start to break up.** Making more sentences at once keeps raising the total, but every single voice gets slower. Batching trades the speed of each voice for the speed of all, and a caller only hears their own.
+
+**Our own setting is past this cliff.** `configs/gpu.yaml` and `configs/gpu-load.yaml`, which the sweep used, allow 16 sentences at once (`max_parallel: 16`). At that number even the speech model alone has a gap in every sentence. The setting is not the whole story: in a call the speech model shares the card with the LLM, and gaps begin at 5 callers, long before 16 sentences are in progress.
+
 ### Scaling out
 
 With 50 callers or more, most of the wait is for the speech model. Would a second copy of it help? Not on the same card.
@@ -183,6 +217,7 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 
 - **The card is the limit, not the number of copies.** The second copy keeps the GPU busy nearly all the time from 5 callers on, but replies do not come sooner in any useful way: slower at 5 and 10 callers, about the same at 20 and 50. The likely reason is that the copies compete for the card, with each other and with the LLM.
 - **At 100 callers, two copies are worse.** Fewer turns were answered, because 85 failed with an error. The lower p50 is no gain: failed turns leave less work for the rest. That run's log was not kept, but a trial run with the same settings failed with the same kind of error, and there the card's memory was full and the LLM's engine had crashed. Ray's GPU shares are bookkeeping and do not prevent this.
+- **Splitting the batch costs speed.** With 5 callers neither limit matters, because there are never 16 or even 8 sentences to make. Yet two copies had more replies with gaps than one (70 against 50 of 100). One copy makes all sentences in shared steps. Two copies are separate processes that take turns on the card, each with a smaller and less efficient batch. This measurement cannot separate the lost batching from the cost of a second process.
 - **Ray scales by itself, but too slowly for a sudden rush of calls.** The slowest replies did improve once the second copy was ready. That is probably not extra speed: in that run each copy takes at most 8 sentences at a time, so one copy alone made callers queue. In the table above, one copy takes 16 and two copies take 8 each.
 
 **What had to change to fit two copies.** These runs use the 0.6B speech recognition model instead of the 1.7B, and smaller vLLM memory limits (`configs/gpu-scale-*.yaml`), so compare them with each other and not with the sweep above. Two cards, with a speech model on each, were not tested.

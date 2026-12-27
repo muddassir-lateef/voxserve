@@ -5,7 +5,16 @@ from typing import Any
 import numpy as np
 import yaml
 
-from bench.load import Playback, Turn, first_over_target, fresh, percentile, summarise, turns_of
+from bench.load import (
+    Playback,
+    Turn,
+    first_over_target,
+    fresh,
+    gpu_summary,
+    percentile,
+    summarise,
+    turns_of,
+)
 from voxserve.config import load_config
 
 CONFIGS = Path(__file__).parents[1] / "configs"
@@ -87,3 +96,12 @@ def test_replayed_audio_differs_inaudibly() -> None:
     assert first != second
     heard, spoken = (np.frombuffer(b, "<i2").astype(int) for b in (first, pcm))
     assert abs(heard - spoken).max() <= 1
+
+
+def test_two_cards_are_reported_apart() -> None:
+    samples = [([90, 10], [100, 500], True), ([20, 0], [300, 400], False)]
+    both = gpu_summary(samples)
+    assert both["utilisation_percent_p50_while_replying"] == 90
+    assert both["peak_memory_mib"] == 500
+    assert [card["peak_memory_mib"] for card in both["cards"]] == [300, 500]
+    assert "cards" not in gpu_summary([([90], [100], True)])

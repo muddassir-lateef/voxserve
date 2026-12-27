@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from bench.load import TARGET_MS, percentile
+from voxserve.backends._codec import Chunking
 
 STAGES = (
     ("asr_ms", "Speech recognition", "#f04e16"),
@@ -326,6 +327,77 @@ def concurrency(results: Path) -> str:
     )
 
 
+def stages(results: Path) -> str:
+    """Which stage the wait at each level of the sweep belongs to."""
+    levels = json.loads((results / "sweep/summary.json").read_text("utf-8"))["levels"]
+    names = ("Speech recognition", "LLM, first sentence", "Speech synthesis, first audio")
+    waits = {
+        name: [lv[key]["p50"] for lv in levels]
+        for name, (key, *_) in zip(names, STAGES, strict=True)
+    }
+    head = ["p50 by stage", *(callers(lv["calls"]) for lv in levels), "Growth"]
+    rows = [
+        [name, *(ms(wait) for wait in row), f"{row[-1] / row[0]:.0f} times"]
+        for name, row in waits.items()
+    ]
+    return table(head, rows)
+
+
+def callers(count: int) -> str:
+    return f"{count} caller{'' if count == 1 else 's'}"
+
+
+def speed_needed(chunking: Chunking) -> float:
+    """How much faster than real time a sentence must be made to play without a gap.
+
+    Playback starts with the first chunk. Every later one must be complete before
+    the sound sent so far runs out.
+    """
+    size = played = chunking.first
+    made, needed = 0, 1.0
+    for _ in range(chunking.most):
+        size = chunking.after(size)
+        made += size
+        needed = max(needed, made / played)
+        played += size
+    return needed
+
+
+def realtime(results: Path) -> str:
+    """Speech alone on the card: the speed of each voice against that of all together."""
+    lines = (results / "tts_parallel.jsonl").read_text("utf-8").splitlines()
+    setup, *levels = map(json.loads, lines)
+    options = setup["model"]["options"]
+    needed = speed_needed(Chunking(options["first_chunk_frames"], options.get("chunk_frames", 12)))
+    rows = [
+        [
+            str(lv["parallel"]),
+            f"{lv['speed_per_sentence']['p50']:.2f}x",
+            f"{lv['speed_per_sentence']['p5']:.2f}x",
+            f"{lv['sentences_with_gaps']} of {lv['sentences']}",
+            f"{lv['speed_total']:.2f}x",
+        ]
+        for lv in levels
+    ]
+
+    def last_at(speed: float) -> str:
+        ok = [lv["parallel"] for lv in levels if lv["speed_per_sentence"]["p50"] >= speed]
+        slow = [lv["parallel"] for lv in levels if lv["speed_per_sentence"]["p50"] < speed]
+        return f"between {max(ok)} and {min(slow)}" if ok and slow else "outside the tested range"
+
+    head = ["Sentences at once", "Speed of each, p50", "Slowest 5%", "Sentences with a gap"]
+    return "\n\n".join(
+        [
+            table([*head, "Speed of all together"], rows),
+            f"The speed that playback needs, **{needed:.2f}x real time**, is lost "
+            f"**{last_at(needed)} sentences at once**. Real time itself, 1.00x, is lost "
+            f"{last_at(1)}.",
+            f"The speech model alone, without the LLM or speech recognition, on "
+            f"{setup['hardware']}. Here every late chunk counts as a gap, however short.",
+        ]
+    )
+
+
 def scaling(results: Path) -> str:
     """One against two copies of the speech model, then Ray adding the second itself."""
     runs = {
@@ -492,6 +564,8 @@ def main() -> None:
         "latency": latency,
         "languages": languages,
         "concurrency": concurrency,
+        "stages": stages,
+        "realtime": realtime,
         "scaling": scaling,
         "backends": backends,
         "claims": claims,

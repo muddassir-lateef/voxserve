@@ -18,8 +18,9 @@ import math
 import platform
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, fields, replace
+from operator import itemgetter
 from pathlib import Path
 from typing import Any
 
@@ -205,17 +206,37 @@ async def watch_replicas(host: str, peak: dict[str, int], changes: list[dict[str
         await asyncio.sleep(2)
 
 
-async def watch_gpu(samples: list[tuple[int, int, bool]], replying: set[int]) -> None:
-    """Twice a second: utilisation in percent, memory in MiB, and whether a reply was due."""
+type GpuSample = tuple[list[int], list[int], bool]
+
+
+async def watch_gpu(samples: list[GpuSample], replying: set[int]) -> None:
+    """Twice a second, per card: utilisation in percent and memory in MiB. Then whether a
+    reply was due."""
     query = "--query-gpu=utilization.gpu,memory.used"
     while True:
         process = await asyncio.create_subprocess_exec(
             "nvidia-smi", query, "--format=csv,noheader,nounits", stdout=asyncio.subprocess.PIPE
         )
         out, _ = await process.communicate()
-        utilisation, memory = out.decode().splitlines()[0].split(",")
-        samples.append((int(utilisation), int(memory), bool(replying)))
+        cards = [[int(n) for n in line.split(",")] for line in out.decode().splitlines()]
+        samples.append(([c[0] for c in cards], [c[1] for c in cards], bool(replying)))
         await asyncio.sleep(0.5)
+
+
+def gpu_summary(samples: Sequence[GpuSample]) -> dict[str, Any]:
+    """The busiest card at each moment. With several cards, also each one."""
+
+    def of(pick: Callable[[list[int]], int]) -> dict[str, Any]:
+        return {
+            "utilisation_percent_p50": percentile([pick(use) for use, _, _ in samples], 50),
+            "utilisation_percent_p50_while_replying": percentile(
+                [pick(use) for use, _, due in samples if due] or [0], 50
+            ),
+            "peak_memory_mib": max(pick(memory) for _, memory, _ in samples),
+        }
+
+    count = len(samples[0][0])
+    return of(max) | ({"cards": [of(itemgetter(i)) for i in range(count)]} if count > 1 else {})
 
 
 async def sweep(args: argparse.Namespace, out: Path) -> None:
@@ -249,7 +270,7 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
         writer.writeheader()
         for calls in args.levels:
             peak: dict[str, int] = {}
-            gpu: list[tuple[int, int, bool]] = []
+            gpu: list[GpuSample] = []
             replying: set[int] = set()
             began = time.perf_counter()
             changes: list[dict[str, Any]] = []
@@ -283,15 +304,7 @@ async def sweep(args: argparse.Namespace, out: Path) -> None:
                 "seconds": round(time.perf_counter() - began, 1),
                 "peak_replicas": peak,
                 "replica_changes": changes,
-                "gpu": {
-                    "utilisation_percent_p50": percentile([u for u, _, _ in gpu], 50),
-                    "utilisation_percent_p50_while_replying": percentile(
-                        [u for u, _, due in gpu if due] or [0], 50
-                    ),
-                    "peak_memory_mib": max(m for _, m, _ in gpu),
-                }
-                if gpu
-                else None,
+                "gpu": gpu_summary(gpu) if gpu else None,
                 **summarise(turns),
             }
             results["levels"].append(level)
