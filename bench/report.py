@@ -16,7 +16,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from bench.load import TARGET_MS, percentile
+from bench.load import AUDIBLE_MS, TARGET_MS, percentile
 from voxserve.backends._codec import Chunking
 
 STAGES = (
@@ -524,7 +524,39 @@ def cards(results: Path) -> str:
         "cards_apart": "Two cards, speech alone on one",
         "cards_2": "Two cards, a speech copy on each",
     }
-    return comparison(results, names)
+    runs = [read_turns(results / name / "turns.csv") for name in names]
+    levels = sorted({t["calls"] for t in runs[0]})
+    longest = [
+        [
+            f"{level:.0f}",
+            *(ms(max(t["silence_ms"] for t in run if t["calls"] == level)) for run in runs),
+        ]
+        for level in levels
+    ]
+    with (results / "cards_2/copies.csv").open(encoding="utf-8") as f:
+        spoken = list(csv.DictReader(f))
+    split = []
+    for level in levels:
+        row = [f"{level:.0f}"]
+        for copy in ("shared card", "own card"):
+            silences = [
+                float(r["silence_ms"])
+                for r in spoken
+                if float(r["calls"]) == level and r["copy"] == copy
+            ]
+            row.append(f"{sum(s > AUDIBLE_MS for s in silences)}/{len(silences)}")
+        split.append(row)
+    both = sum(r["copy"] == "both" for r in spoken)
+    return "\n\n".join(
+        [
+            comparison(results, names),
+            "**Longest silence inside one reply**",
+            table(["Callers", *names.values()], longest),
+            "**Two cards, a speech copy on each: replies with an audible gap, by copy**",
+            table(["Callers", "Copy next to the LLM", "Copy with a card to itself"], split),
+            f"{both} replies used both copies and are left out of the last table.",
+        ]
+    )
 
 
 def backends(results: Path) -> str:
@@ -632,6 +664,7 @@ def main() -> None:
         "stages": stages,
         "realtime": realtime,
         "limits": limits,
+        "cards": cards,
         "scaling": scaling,
         "backends": backends,
         "claims": claims,

@@ -44,7 +44,8 @@ Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on
 - **It behaves like a phone call.** The agent starts speaking before its answer is complete, stops when you talk over it, and looks things up while you wait.
 - **Change the engine, not the code.** The same model can run on vLLM, transformers or ONNX, chosen in a config file. What an engine cannot do is reported as an error, never hidden.
 - **Every millisecond has an owner.** Each turn is one trace. A live page shows both voices, the transcript and what each model is doing, as it happens.
-- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly. With two, a few replies already have an audible gap, and with five, most do. A second copy of the speech model on the same card [does not help](#scaling-out).
+- **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly. With two, some replies already have an audible gap, and with five, most do.
+- **The cause, tested on two cards.** The speech model has a deadline and loses time to the models it shares the card with. On a card of its own it served two and three callers without a gap, and five with one short gap in 100 replies. [How this was tested](#is-it-the-shared-card).
 - **Vendor claims, tested.** Two speed claims from the model cards, [measured again](#vendor-claims-tested) on this card.
 
 > This is a benchmark and demo repository. It is not production software, and nobody is running it as a service.
@@ -245,7 +246,7 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 </details>
 <!-- /results -->
 
-**One A5000 serves one German call without gaps, and two with a gap in about one reply in twelve. The limit is the real-time deadline, not memory or total throughput.** The single call is from the sweep above, which had no gaps in 100 replies.
+**One A5000 serves one German call without gaps, and two with a gap in about one reply in twelve. (A second machine did worse with two callers: [27 of 100](#is-it-the-shared-card).) The limit is the real-time deadline, not memory or total throughput.** The single call is from the sweep above, which had no gaps in 100 replies.
 
 - **No limit makes more callers gapless.** With two callers there are never more than two sentences to make, so all four settings do the same, and the gaps are there anyway. The speech model alone keeps up with four sentences at once. Next to the LLM and speech recognition it does not keep up with two callers.
 - **8 is the best setting.** From eight callers on, 16 breaks up almost every reply. Limits of 2 and 4 have fewer gaps, but only because callers wait: with ten callers, a limit of 2 takes 9.9 s to the first sound and 8 takes 2.6 s. `configs/gpu.yaml` now uses 8.
@@ -290,19 +291,91 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 
 ### Is it the shared card?
 
-**Not measured yet. This is a prediction, written down before the test so that it cannot be fitted to the result.**
+**Yes. On a card of its own, the speech model serves two and three callers without a gap. On the card it shares with the LLM and speech recognition, it already fails with two.** The same calls, with at most 8 sentences at once, in three setups on one machine with two A5000s:
 
-The speech model alone on a card makes one sentence at 1.95 times real time, and playback needs 1.33 times. That leaves about 32% of the card for everything else. If sharing the card with the LLM is what causes the gaps, anything that takes more than about a third of it should break the deadline.
+<!-- results:cards -->
+**Replies with an audible gap**
 
-The test uses the same calls with 1, 2, 3, 5 and 10 callers and at most 8 sentences at once, in three setups on the same machine with two A5000s:
+| Callers | One card | Two cards, speech alone on one | Two cards, a speech copy on each |
+| --- | --- | --- | --- |
+| 1 | 0/100 | 6/100 | 0/100 |
+| 2 | 27/100 | 0/100 | 2/100 |
+| 3 | 53/102 | 0/102 | 15/102 |
+| 5 | 82/100 | 1/100 | 27/100 |
+| 10 | 88/100 | 34/100 | 38/100 |
 
-| Setup | If sharing the card is the cause |
-| --- | --- |
-| A. Everything on one card | Gaps from two callers on, as above |
-| B. Two cards, a copy of the speech model on each | Closer to A than to C, because one copy still sits next to the LLM |
-| C. Two cards, the speech model alone on the second | No gaps with several callers |
+Most callers without a single audible gap: one card: 1; two cards, speech alone on one: fewer than 1; two cards, a speech copy on each: 1.
 
-**If C still has gaps, the explanation is wrong.**
+**First audio, p50**
+
+| Callers | One card | Two cards, speech alone on one | Two cards, a speech copy on each |
+| --- | --- | --- | --- |
+| 1 | 834 ms | 826 ms | 862 ms |
+| 2 | 967 ms | 751 ms | 888 ms |
+| 3 | 1,115 ms | 837 ms | 860 ms |
+| 5 | 1,112 ms | 805 ms | 917 ms |
+| 10 | 2,491 ms | 925 ms | 1,324 ms |
+
+Measured on two RTX A5000 24 GB on RunPod, 16.1 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz. Peak memory of the fullest card: 21.4 GiB.
+
+<details>
+<summary>What the speech queue costs</summary>
+
+**Speech synthesis, p50 (waiting included)**
+
+| Callers | One card | Two cards, speech alone on one | Two cards, a speech copy on each |
+| --- | --- | --- | --- |
+| 1 | 237 ms | 244 ms | 227 ms |
+| 2 | 268 ms | 237 ms | 228 ms |
+| 3 | 318 ms | 259 ms | 234 ms |
+| 5 | 341 ms | 265 ms | 269 ms |
+| 10 | 726 ms | 321 ms | 323 ms |
+
+</details>
+
+**Longest silence inside one reply**
+
+| Callers | One card | Two cards, speech alone on one | Two cards, a speech copy on each |
+| --- | --- | --- | --- |
+| 1 | 95 ms | 140 ms | 17 ms |
+| 2 | 1,198 ms | 29 ms | 156 ms |
+| 3 | 1,386 ms | 27 ms | 714 ms |
+| 5 | 1,862 ms | 106 ms | 1,574 ms |
+| 10 | 2,576 ms | 304 ms | 2,311 ms |
+
+**Two cards, a speech copy on each: replies with an audible gap, by copy**
+
+| Callers | Copy next to the LLM | Copy with a card to itself |
+| --- | --- | --- |
+| 1 | 0/62 | 0/37 |
+| 2 | 2/47 | 0/50 |
+| 3 | 15/51 | 0/50 |
+| 5 | 26/46 | 0/53 |
+| 10 | 35/45 | 3/55 |
+
+6 replies used both copies and are left out of the last table.
+<!-- /results -->
+
+**The prediction, and what happened.** The left side was [published before the test](https://github.com/muddassir-lateef/voxserve/commit/9875fb5), so that it could not be fitted to the result. The speech model alone makes one sentence at 1.95 times real time and playback needs 1.33 times, which leaves about 32% of the card for everything else.
+
+| Setup | Predicted if sharing the card is the cause | Measured |
+| --- | --- | --- |
+| A. Everything on one card | Gaps from two callers on | **As predicted** |
+| B. Two cards, a copy of the speech model on each | Closer to A than to C, because one copy still sits next to the LLM | **Wrong.** The totals are closer to C. The reason given was right, though: nearly all the gaps come from the copy next to the LLM, and with five callers or more its longest silences are almost as long as in A |
+| C. Two cards, the speech model alone on the second | No gaps with several callers | **As predicted with two and three callers.** With five, one reply in 100 had a gap, of 106 ms. But there were also six short gaps with one caller |
+
+- **The rule written beforehand was "If C still has gaps, the explanation is wrong".** Taken literally, C fails it, because it has a few. So sharing the card explains most of the gaps, not all of them: from two to five callers, setup A had 162 replies with gaps and setup C had one.
+- **Setup B is the clearest evidence.** Both copies ran the same model at the same moment, in the same calls. With five callers or fewer, the copy with its own card had no gap at all.
+- **Sharing is not the only cause of gaps.** With ten callers, setup C has them too, though they are much shorter than in setup A. There the speech model has more sentences to make at once, which slows every voice down even [without other models on the card](#the-real-time-cliff).
+- **Six gaps are unexplained.** With one caller, setup C had six gaps of 101 to 140 ms, just over the 100 ms that counts as audible. Neither sharing nor several sentences at once can cause those. The two other setups had none with one caller.
+- **What exactly they compete for is not measured.** It could be computing time or memory bandwidth. The LLM and speech recognition moved away together, so this test cannot say how much each one contributes.
+- **Results differ between machines.** Setup A had more gaps here than the same settings in [the best limit](#the-best-limit): 27 against 7 of 100 with two callers. Compare setups within this table only. Each one ran once.
+
+**What would fix this**
+
+- **A separate card for the speech model.** The only fix that was measured.
+- **A faster way to run the speech model.** This is the open question. It runs on transformers with a compiled loop written for this project. If it needed less of the card, sharing might work.
+- **Giving speech priority on the shared card.** By default, the driver does not favour one program over another. The A5000 cannot be split into fixed parts (MIG). NVIDIA's MPS can limit how much of a card each program uses. Neither that nor vLLM's own settings were tested.
 
 ### Interruptions
 
@@ -382,8 +455,8 @@ Considered and rejected:
 
 ## Limitations
 
-- **Scaling was only tested on one card, and only for the speech model.** Everything outside [Scaling out](#scaling-out) ran with one replica per model. Each scaling setup ran once. How far more cards would get is not measured.
-- The card serves one caller smoothly. With two callers, 5 to 14 of 100 replies had an audible gap, with three about a third, and with five most of them.
+- **Scaling was only tested for the speech model, on one and two cards.** Everything outside [Scaling out](#scaling-out) and [the two-card test](#is-it-the-shared-card) ran with one replica per model. Each setup ran once. More than two cards, and more than ten callers on two cards, are not measured.
+- The card serves one caller smoothly. With two callers, 5 to 27 of 100 replies had an audible gap, depending on the settings and the machine, with three a third to a half, and with five most of them.
 - The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
 - English was only measured with one caller. The load test, the speech recognition comparison and the interruptions are in German.
 - Every caller says the same two sentences, and the reply times do not include a real network.

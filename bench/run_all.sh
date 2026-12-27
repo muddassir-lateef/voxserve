@@ -57,6 +57,7 @@ load() { # load <name> <config> <levels> [language] [recordings]
     "$venvs/main/bin/python" -m bench.load --gpu --hardware "$HARDWARE" --levels "$3" \
         --language "${4:-German}" --min-turns "${MIN_TURNS:-100}" --out "$work/$1" \
         "${5:-runs/caller}"/1_where.wav "${5:-runs/caller}"/2_number.wav
+    nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader >"$work/$1.cards"
     stop_app
     mkdir -p "$out/$1"
     cp "$work/$1"/*/{summary.json,turns.csv} "$out/$1/"
@@ -123,6 +124,8 @@ if [[ $(nvidia-smi --list-gpus | wc -l) -ge 2 ]]; then
     (export CUDA_VISIBLE_DEVICES=0 && load cards_1 "$(at_once "$knee")" "$few")
     load cards_apart "$(at_once "$knee" configs/gpu-cards-apart.yaml)" "$few"
     load cards_2 "$(at_once "$knee" configs/gpu-cards-2.yaml)" "$few"
+    [[ -e $out/cards_2/copies.csv ]] || "$venvs/main/bin/python" -m bench.speech_copies \
+        --traces runs/traces --placement "$work/cards_2.cards" "$out/cards_2"
 else
     echo "one card only: skipping cards_*"
 fi
