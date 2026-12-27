@@ -25,6 +25,9 @@ COPY README.md LICENSE ./
 COPY src ./src
 COPY configs ./configs
 COPY bench ./bench
+# The base image turns on hf_transfer, which our environments do not have: every
+# model download would fail.
+ENV HF_HUB_ENABLE_HF_TRANSFER=0
 # On a pod, weights belong on the network volume, which RunPod mounts here.
 ENV PYTHONPATH=/app/src:/app PATH=/venvs/main/bin:$PATH HF_HOME=/workspace/hf-cache \
     RAY_USAGE_STATS_ENABLED=0
