@@ -72,14 +72,14 @@ On a CPU the LLM comes from a hosted endpoint, because a laptop cannot serve one
 
 ### GPU
 
-The same code with a different config file. The image `muddassirlateef/voxserve:gpu-3f24c14` on Docker Hub needs a 24 GB card with a CUDA 13 driver. From a shell inside it:
+The same code with a different config file. The image `muddassirlateef/voxserve:gpu-83986ad` on Docker Hub needs a 24 GB card with a CUDA 13 driver. From a shell inside it:
 
 ```bash
 python -m voxserve.app --config configs/gpu.yaml       # the demo, with live transcripts
 python -m voxserve.app --config configs/gpu-load.yaml  # without them, for load tests
 ```
 
-The first start on a new machine takes about five minutes, because vLLM and PyTorch compile kernels. The image holds the code of commit `3f24c14`, including the benchmark scripts. The published numbers were measured with earlier builds of the same project, not with this exact image.
+The first start on a new machine took about ten minutes in our test: the models are downloaded, and vLLM and PyTorch compile kernels. The image holds the code of commit `83986ad`, including the benchmark scripts. It was started unchanged on a rented A5000 and answered a call of two turns. The published numbers were measured with earlier builds of the same project, not with this exact image.
 
 ## How it works
 
