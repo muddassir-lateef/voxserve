@@ -115,6 +115,16 @@ at_once() { # at_once <number> [config]: the config with that limit, to stdout's
 }
 for limit in 8 4 2 16; do load "parallel_$limit" "$(at_once "$limit")" "$fine"; done
 
+# The same with a second card. The limit is the one that served the most callers above.
+if [[ $(nvidia-smi --list-gpus | wc -l) -ge 2 ]]; then
+    knee=${KNEE:?the best max_parallel from the parallel_* results}
+    (export CUDA_VISIBLE_DEVICES=0 && load cards_1 "$(at_once "$knee")" "$fine")
+    load cards_apart "$(at_once "$knee" configs/gpu-cards-apart.yaml)" "$fine"
+    load cards_2 "$(at_once "$knee" configs/gpu-cards-2.yaml)" "$fine"
+else
+    echo "one card only: skipping cards_*"
+fi
+
 load demo configs/gpu.yaml 1
 load demo_en configs/gpu.yaml 1 English runs/caller-en
 

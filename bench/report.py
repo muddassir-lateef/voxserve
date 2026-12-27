@@ -11,7 +11,7 @@ import csv
 import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -460,6 +460,40 @@ def scaling(results: Path) -> str:
             f"Measured on {machines.pop()}. GPU busy counts only the time when a reply was due.",
         ]
     )
+
+
+def gapless(levels: Sequence[dict[str, Any]]) -> int:
+    """The most callers without a single audible gap or lost reply, at this and every
+    lower level tested."""
+    best = 0
+    for level in sorted(levels, key=lambda lv: int(lv["calls"])):
+        if level["replies_with_silence"] or level["answered"] < level["turns"]:
+            break
+        best = level["calls"]
+    return best
+
+
+def comparison(results: Path, runs: dict[str, str]) -> tuple[str, dict[str, int]]:
+    """Load tests side by side: result folder to column name. Gaps, waits, and how many
+    callers each run served without a gap."""
+    found = {n: json.loads((results / f"{n}/summary.json").read_text("utf-8")) for n in runs}
+    if len(machines := {run["hardware"] for run in found.values()}) != 1:
+        raise SystemExit(f"these runs are from different machines: {machines}")
+    levels = {n: {lv["calls"]: lv for lv in run["levels"]} for n, run in found.items()}
+    counts = next(iter(levels.values())).keys()
+    if any(run.keys() != counts for run in levels.values()):
+        raise SystemExit("these runs tested different levels")
+    parts = []
+    cells: tuple[tuple[str, Callable[[dict[str, Any]], str]], ...] = (
+        ("Replies with an audible gap", lambda lv: f"{lv['replies_with_silence']}/{lv['turns']}"),
+        ("First audio, p50", lambda lv: ms(lv["first_audio_ms"]["p50"])),
+        ("Speech synthesis, p50 (waiting included)", lambda lv: ms(lv["tts_ms"]["p50"])),
+    )
+    for title, cell in cells:
+        rows = [[str(c), *(cell(run[c]) for run in levels.values())] for c in counts]
+        parts.append(f"**{title}**\n\n{table(['Callers', *runs.values()], rows)}")
+    parts.append(f"Measured on {machines.pop()}.")
+    return "\n\n".join(parts), {n: gapless(run["levels"]) for n, run in found.items()}
 
 
 def backends(results: Path) -> str:

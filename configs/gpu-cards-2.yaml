@@ -1,0 +1,46 @@
+# Two cards, 2 of 2: one copy of the speech model on each card. Two copies do not fit on
+# one card by their GPU shares, so Ray has to separate them. The LLM and speech
+# recognition share the cards with them. bench/run_all.sh sets max_parallel.
+session:
+  language: German
+  voice: Vivian
+  stream_speech: true
+
+telemetry:
+  csv_dir: runs/traces # also sent to OTEL_EXPORTER_OTLP_ENDPOINT, if set
+
+vad:
+  model_id: onnx-community/silero-vad
+  filename: onnx/model.onnx
+  revision: e71cae966052b992a7eca6b17738916ce0eca4ec
+
+asr: # 4.7 GB of weights
+  python: /venvs/vllm/bin/python
+  scaling: { num_cpus: 1, num_gpus: 0.2, max_ongoing_requests: 128 }
+  model:
+    backend: vllm
+    model_id: Qwen/Qwen3-ASR-1.7B
+    revision: 7278e1e70fe206f11671096ffdd38061171dd6e5
+    requires: [streaming]
+    options: { gpu_memory_utilization: 0.26, max_model_len: 2048 }
+
+llm: # 9.3 GB of weights
+  python: /venvs/vllm/bin/python
+  scaling: { num_cpus: 1, num_gpus: 0.25, max_ongoing_requests: 128 }
+  model:
+    backend: vllm
+    model_id: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    requires: [streaming, tools]
+    options: { gpu_memory_utilization: 0.46, max_model_len: 4096 }
+
+tts: # 4.5 GB of weights
+  python: /venvs/tts/bin/python
+  scaling: { min_replicas: 2, max_replicas: 2, num_cpus: 1, num_gpus: 0.55, max_ongoing_requests: 128 }
+  model:
+    backend: transformers
+    model_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    revision: 0c0e3051f131929182e2c023b9537f8b1c68adfe
+    requires: [streaming]
+    # 16 is past the real-time cliff: see "The real-time cliff" in the README.
+    options: { device: cuda, dtype: bfloat16, max_parallel: 16, compiled: true, first_chunk_frames: 3 }

@@ -9,6 +9,7 @@ from bench.report import (
     budget_chart,
     concurrency_chart,
     fill,
+    gapless,
     languages,
     replicas_note,
     scaling,
@@ -112,3 +113,12 @@ def test_scaling_reports_when_the_second_copy_was_ready(tmp_path: Path) -> None:
     save("scale_auto", "another card", [ready])
     with pytest.raises(SystemExit, match="different machines"):
         scaling(tmp_path)
+
+
+def test_gapless_stops_at_the_first_gap_or_lost_reply() -> None:
+    def level(calls: int, gaps: int, answered: int = 10) -> dict[str, int]:
+        return {"calls": calls, "turns": 10, "answered": answered, "replies_with_silence": gaps}
+
+    assert gapless([level(2, 0), level(3, 0), level(4, 1), level(5, 0)]) == 3
+    assert gapless([level(2, 0), level(3, 0, answered=9)]) == 2
+    assert gapless([level(2, 1)]) == 0
