@@ -473,7 +473,7 @@ def gapless(levels: Sequence[dict[str, Any]]) -> int:
     return best
 
 
-def comparison(results: Path, runs: dict[str, str]) -> tuple[str, dict[str, int]]:
+def comparison(results: Path, runs: dict[str, str]) -> str:
     """Load tests side by side: result folder to column name. Gaps, waits, and how many
     callers each run served without a gap."""
     found = {n: json.loads((results / f"{n}/summary.json").read_text("utf-8")) for n in runs}
@@ -492,8 +492,32 @@ def comparison(results: Path, runs: dict[str, str]) -> tuple[str, dict[str, int]
     for title, cell in cells:
         rows = [[str(c), *(cell(run[c]) for run in levels.values())] for c in counts]
         parts.append(f"**{title}**\n\n{table(['Callers', *runs.values()], rows)}")
-    parts.append(f"Measured on {machines.pop()}.")
-    return "\n\n".join(parts), {n: gapless(run["levels"]) for n, run in found.items()}
+    peaks = [lv["gpu"]["peak_memory_mib"] / 1024 for run in found.values() for lv in run["levels"]]
+    parts.append(
+        f"Measured on {machines.pop()}. Peak memory of the fullest card: {max(peaks):.1f} GiB."
+    )
+    served = [
+        f"{name.lower()}: {gapless(found[n]['levels']) or f'none, already at {min(counts)}'}"
+        for n, name in runs.items()
+    ]
+    parts.insert(1, f"Most callers without a single audible gap: {'; '.join(served)}.")
+    return "\n\n".join(parts)
+
+
+def limits(results: Path) -> str:
+    """How many sentences the speech model may make at once, under real calls."""
+    names = {f"parallel_{n}": f"At most {n}" for n in (2, 4, 8, 16)}
+    return comparison(results, names)
+
+
+def cards(results: Path) -> str:
+    """One card, two cards with the speech model on its own, two with a copy on each."""
+    names = {
+        "cards_1": "One card",
+        "cards_apart": "Two cards, speech alone on one",
+        "cards_2": "Two cards, a speech copy on each",
+    }
+    return comparison(results, names)
 
 
 def backends(results: Path) -> str:
@@ -600,7 +624,9 @@ def main() -> None:
         "concurrency": concurrency,
         "stages": stages,
         "realtime": realtime,
+        "limits": limits,
         "scaling": scaling,
+        "cards": cards,
         "backends": backends,
         "claims": claims,
         "interruptions": interruptions,

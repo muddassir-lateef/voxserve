@@ -7,6 +7,7 @@ import pytest
 
 from bench.report import (
     budget_chart,
+    comparison,
     concurrency_chart,
     fill,
     gapless,
@@ -122,3 +123,25 @@ def test_gapless_stops_at_the_first_gap_or_lost_reply() -> None:
     assert gapless([level(2, 0), level(3, 0), level(4, 1), level(5, 0)]) == 3
     assert gapless([level(2, 0), level(3, 0, answered=9)]) == 2
     assert gapless([level(2, 1)]) == 0
+
+
+def test_a_comparison_names_the_callers_served_without_a_gap(tmp_path: Path) -> None:
+    def level(calls: int, gaps: int) -> dict[str, object]:
+        return {
+            "calls": calls,
+            "turns": 10,
+            "answered": 10,
+            "replies_with_silence": gaps,
+            "first_audio_ms": {"p50": 700},
+            "tts_ms": {"p50": 200},
+            "gpu": {"peak_memory_mib": 20480},
+        }
+
+    for name, gaps in {"a": (0, 3), "b": (1, 9)}.items():
+        (tmp_path / name).mkdir()
+        run = {"hardware": "a card", "levels": [level(2, gaps[0]), level(3, gaps[1])]}
+        (tmp_path / name / "summary.json").write_text(json.dumps(run), "utf-8")
+    text = comparison(tmp_path, {"a": "One", "b": "Two"})
+    assert "| 3 | 3/10 | 9/10 |" in text
+    assert "without a single audible gap: one: 2; two: none, already at 2." in text
+    assert "fullest card: 20.0 GiB" in text

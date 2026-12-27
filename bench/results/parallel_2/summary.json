@@ -1,0 +1,518 @@
+{
+  "hardware": "one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz",
+  "machine": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "warm_up": "one full call, discarded",
+  "target_ms": 800,
+  "turn_timeout_s": 60,
+  "ramp_s": 5,
+  "audio": "every call has its own inaudible noise, so vLLM cannot reuse cached audio",
+  "recordings": [
+    "1_where.wav",
+    "2_number.wav"
+  ],
+  "config": {
+    "session": {
+      "language": "German",
+      "voice": "Vivian",
+      "stream_speech": true,
+      "partial_every_ms": null
+    },
+    "vad": {
+      "model_id": "onnx-community/silero-vad",
+      "filename": "onnx/model.onnx",
+      "revision": "e71cae966052b992a7eca6b17738916ce0eca4ec",
+      "threshold": 0.5,
+      "min_speech_ms": 160,
+      "min_silence_ms": 500,
+      "speech_pad_ms": 200
+    },
+    "telemetry": {
+      "csv_dir": "runs/traces"
+    },
+    "asr": {
+      "model": {
+        "backend": "vllm",
+        "model_id": "Qwen/Qwen3-ASR-1.7B",
+        "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+        "requires": [
+          "streaming"
+        ],
+        "batch": null,
+        "options": {
+          "gpu_memory_utilization": 0.26,
+          "max_model_len": 2048
+        }
+      },
+      "scaling": {
+        "min_replicas": 1,
+        "max_replicas": 1,
+        "num_cpus": 1.0,
+        "num_gpus": 0.25,
+        "max_ongoing_requests": 128,
+        "target_ongoing_requests": 2.0
+      },
+      "python": "/venvs/vllm/bin/python"
+    },
+    "llm": {
+      "model": {
+        "backend": "vllm",
+        "model_id": "Qwen/Qwen3.5-4B",
+        "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        "requires": [
+          "tools",
+          "streaming"
+        ],
+        "batch": null,
+        "options": {
+          "gpu_memory_utilization": 0.46,
+          "max_model_len": 4096
+        }
+      },
+      "scaling": {
+        "min_replicas": 1,
+        "max_replicas": 1,
+        "num_cpus": 1.0,
+        "num_gpus": 0.5,
+        "max_ongoing_requests": 128,
+        "target_ongoing_requests": 2.0
+      },
+      "python": "/venvs/vllm/bin/python"
+    },
+    "tts": {
+      "model": {
+        "backend": "transformers",
+        "model_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+        "requires": [
+          "streaming"
+        ],
+        "batch": null,
+        "options": {
+          "device": "cuda",
+          "dtype": "bfloat16",
+          "max_parallel": 2,
+          "compiled": true,
+          "first_chunk_frames": 3
+        }
+      },
+      "scaling": {
+        "min_replicas": 1,
+        "max_replicas": 1,
+        "num_cpus": 1.0,
+        "num_gpus": 0.25,
+        "max_ongoing_requests": 128,
+        "target_ongoing_requests": 2.0
+      },
+      "python": "/venvs/tts/bin/python"
+    }
+  },
+  "levels": [
+    {
+      "calls": 2,
+      "rounds": 25,
+      "seconds": 487.6,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 37,
+        "utilisation_percent_p50_while_replying": 39,
+        "peak_memory_mib": 21107
+      },
+      "turns": 100,
+      "answered": 100,
+      "outcomes": {
+        "complete": 100
+      },
+      "replies_with_silence": 5,
+      "silence_ms_p95": 68.0,
+      "asr_ms": {
+        "p50": 152.9,
+        "p95": 193.2,
+        "p99": 237.7
+      },
+      "llm_ms": {
+        "p50": 559.5,
+        "p95": 1318.5,
+        "p99": 1385.4
+      },
+      "tts_ms": {
+        "p50": 250.7,
+        "p95": 317.5,
+        "p99": 412.4
+      },
+      "first_audio_ms": {
+        "p50": 1046.5,
+        "p95": 1787.7,
+        "p99": 1848.9
+      }
+    },
+    {
+      "calls": 3,
+      "rounds": 17,
+      "seconds": 365.7,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 38,
+        "utilisation_percent_p50_while_replying": 41,
+        "peak_memory_mib": 20936
+      },
+      "turns": 102,
+      "answered": 102,
+      "outcomes": {
+        "complete": 102
+      },
+      "replies_with_silence": 32,
+      "silence_ms_p95": 676.0,
+      "asr_ms": {
+        "p50": 171.8,
+        "p95": 263.5,
+        "p99": 271.6
+      },
+      "llm_ms": {
+        "p50": 488.4,
+        "p95": 1479.5,
+        "p99": 1527.4
+      },
+      "tts_ms": {
+        "p50": 277.8,
+        "p95": 1714.5,
+        "p99": 3775.0
+      },
+      "first_audio_ms": {
+        "p50": 1304.7,
+        "p95": 3346.9,
+        "p99": 5482.0
+      }
+    },
+    {
+      "calls": 4,
+      "rounds": 13,
+      "seconds": 319.0,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 38,
+        "utilisation_percent_p50_while_replying": 40,
+        "peak_memory_mib": 21153
+      },
+      "turns": 104,
+      "answered": 104,
+      "outcomes": {
+        "complete": 104
+      },
+      "replies_with_silence": 46,
+      "silence_ms_p95": 1170.9,
+      "asr_ms": {
+        "p50": 180.8,
+        "p95": 267.4,
+        "p99": 274.1
+      },
+      "llm_ms": {
+        "p50": 528.6,
+        "p95": 1523.0,
+        "p99": 1595.2
+      },
+      "tts_ms": {
+        "p50": 450.0,
+        "p95": 3247.6,
+        "p99": 3865.2
+      },
+      "first_audio_ms": {
+        "p50": 1465.3,
+        "p95": 4943.1,
+        "p99": 5539.1
+      }
+    },
+    {
+      "calls": 5,
+      "rounds": 10,
+      "seconds": 294.1,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 37,
+        "utilisation_percent_p50_while_replying": 38,
+        "peak_memory_mib": 20952
+      },
+      "turns": 100,
+      "answered": 100,
+      "outcomes": {
+        "complete": 100
+      },
+      "replies_with_silence": 60,
+      "silence_ms_p95": 1576.7,
+      "asr_ms": {
+        "p50": 182.3,
+        "p95": 272.5,
+        "p99": 282.2
+      },
+      "llm_ms": {
+        "p50": 471.4,
+        "p95": 1605.1,
+        "p99": 1637.5
+      },
+      "tts_ms": {
+        "p50": 1521.1,
+        "p95": 4899.2,
+        "p99": 5831.3
+      },
+      "first_audio_ms": {
+        "p50": 2318.8,
+        "p95": 6443.2,
+        "p99": 7345.5
+      }
+    },
+    {
+      "calls": 6,
+      "rounds": 9,
+      "seconds": 280.9,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 41,
+        "utilisation_percent_p50_while_replying": 43,
+        "peak_memory_mib": 20960
+      },
+      "turns": 108,
+      "answered": 108,
+      "outcomes": {
+        "complete": 108
+      },
+      "replies_with_silence": 66,
+      "silence_ms_p95": 1553.6,
+      "asr_ms": {
+        "p50": 181.3,
+        "p95": 271.0,
+        "p99": 305.2
+      },
+      "llm_ms": {
+        "p50": 477.1,
+        "p95": 1585.3,
+        "p99": 1643.6
+      },
+      "tts_ms": {
+        "p50": 2766.5,
+        "p95": 5488.0,
+        "p99": 6314.7
+      },
+      "first_audio_ms": {
+        "p50": 3427.5,
+        "p95": 6991.2,
+        "p99": 7920.1
+      }
+    },
+    {
+      "calls": 8,
+      "rounds": 7,
+      "seconds": 269.7,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 42,
+        "utilisation_percent_p50_while_replying": 43,
+        "peak_memory_mib": 21213
+      },
+      "turns": 112,
+      "answered": 112,
+      "outcomes": {
+        "complete": 112
+      },
+      "replies_with_silence": 58,
+      "silence_ms_p95": 1994.8,
+      "asr_ms": {
+        "p50": 185.5,
+        "p95": 278.7,
+        "p99": 320.1
+      },
+      "llm_ms": {
+        "p50": 561.0,
+        "p95": 1628.4,
+        "p99": 1721.0
+      },
+      "tts_ms": {
+        "p50": 5462.9,
+        "p95": 9094.6,
+        "p99": 9931.3
+      },
+      "first_audio_ms": {
+        "p50": 6712.0,
+        "p95": 10858.2,
+        "p99": 11616.8
+      }
+    },
+    {
+      "calls": 10,
+      "rounds": 5,
+      "seconds": 234.4,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 44,
+        "utilisation_percent_p50_while_replying": 44,
+        "peak_memory_mib": 21048
+      },
+      "turns": 100,
+      "answered": 100,
+      "outcomes": {
+        "complete": 100
+      },
+      "replies_with_silence": 49,
+      "silence_ms_p95": 2011.9,
+      "asr_ms": {
+        "p50": 258.4,
+        "p95": 311.8,
+        "p99": 347.5
+      },
+      "llm_ms": {
+        "p50": 698.7,
+        "p95": 1638.4,
+        "p99": 1719.9
+      },
+      "tts_ms": {
+        "p50": 8852.7,
+        "p95": 12844.7,
+        "p99": 13913.6
+      },
+      "first_audio_ms": {
+        "p50": 9917.6,
+        "p95": 14281.0,
+        "p99": 15389.6
+      }
+    },
+    {
+      "calls": 15,
+      "rounds": 4,
+      "seconds": 275.5,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 41,
+        "utilisation_percent_p50_while_replying": 42,
+        "peak_memory_mib": 21120
+      },
+      "turns": 120,
+      "answered": 120,
+      "outcomes": {
+        "complete": 120
+      },
+      "replies_with_silence": 62,
+      "silence_ms_p95": 2537.0,
+      "asr_ms": {
+        "p50": 268.1,
+        "p95": 357.8,
+        "p99": 374.4
+      },
+      "llm_ms": {
+        "p50": 1021.8,
+        "p95": 1592.4,
+        "p99": 1643.2
+      },
+      "tts_ms": {
+        "p50": 18944.0,
+        "p95": 22546.3,
+        "p99": 22928.5
+      },
+      "first_audio_ms": {
+        "p50": 20200.2,
+        "p95": 24184.1,
+        "p99": 24613.9
+      }
+    },
+    {
+      "calls": 20,
+      "rounds": 3,
+      "seconds": 261.5,
+      "peak_replicas": {
+        "VadDeployment": 1,
+        "ASRDeployment": 1,
+        "LLMDeployment": 1,
+        "TTSDeployment": 1,
+        "Ingress": 1
+      },
+      "replica_changes": [],
+      "gpu": {
+        "utilisation_percent_p50": 42,
+        "utilisation_percent_p50_while_replying": 43,
+        "peak_memory_mib": 21368
+      },
+      "turns": 120,
+      "answered": 118,
+      "outcomes": {
+        "complete": 116,
+        "TimeoutError": 4
+      },
+      "replies_with_silence": 64,
+      "silence_ms_p95": 2100.4,
+      "asr_ms": {
+        "p50": 308.8,
+        "p95": 453.5,
+        "p99": null
+      },
+      "llm_ms": {
+        "p50": 1346.4,
+        "p95": 1692.8,
+        "p99": null
+      },
+      "tts_ms": {
+        "p50": 27834.3,
+        "p95": 34041.8,
+        "p99": null
+      },
+      "first_audio_ms": {
+        "p50": 29413.9,
+        "p95": 35063.1,
+        "p99": null
+      }
+    }
+  ],
+  "first_level_over_target": 2
+}
