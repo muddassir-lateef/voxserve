@@ -498,7 +498,9 @@ def comparison(results: Path, runs: dict[str, str]) -> str:
     )
     best = {n: gapless(run["levels"]) for n, run in found.items()}
     served = [
-        f"{name.lower()}: {best[n] or f'fewer than {min(counts)}'}" for n, name in runs.items()
+        f"{name if name[1].isupper() else name[0].lower() + name[1:]}: "
+        f"{best[n] or f'fewer than {min(counts)}'}"
+        for n, name in runs.items()
     ]
     if any(best.values()):
         parts.insert(1, f"Most callers without a single audible gap: {'; '.join(served)}.")
@@ -524,15 +526,8 @@ def cards(results: Path) -> str:
         "cards_apart": "Two cards, speech alone on one",
         "cards_2": "Two cards, a speech copy on each",
     }
-    runs = [read_turns(results / name / "turns.csv") for name in names]
-    levels = sorted({t["calls"] for t in runs[0]})
-    longest = [
-        [
-            f"{level:.0f}",
-            *(ms(max(t["silence_ms"] for t in run if t["calls"] == level)) for run in runs),
-        ]
-        for level in levels
-    ]
+    longest = longest_silences(results, list(names))
+    levels = [float(row[0]) for row in longest]
     copies = {}
     for name in names:
         with (results / name / "copies.csv").open(encoding="utf-8") as f:
@@ -589,8 +584,74 @@ def cards(results: Path) -> str:
             comparison(results, names),
             "**Longest silence inside one reply**",
             table(["Callers", *names.values()], longest),
+            *repeated(results),
         ]
     )
+
+
+def longest_silences(results: Path, runs: Sequence[str]) -> list[list[str]]:
+    """Per number of callers, the longest silence inside a reply in each run."""
+    turns = [read_turns(results / name / "turns.csv") for name in runs]
+    return [
+        [
+            f"{level:.0f}",
+            *(ms(max(t["silence_ms"] for t in run if t["calls"] == level)) for run in turns),
+        ]
+        for level in sorted({t["calls"] for t in turns[0]})
+    ]
+
+
+def repeated(results: Path) -> list[str]:
+    """The speech model alone on its card, measured again with one caller."""
+    if not (results / "cards_apart_again/turns.csv").exists():
+        return []
+    silences = [t["silence_ms"] for t in read_turns(results / "cards_apart_again/turns.csv")]
+    late = sum(s > AUDIBLE_MS for s in silences)
+    return [
+        "Setup C with one caller, measured again later on a newly rented machine of the same type: "
+        f"{late}/{len(silences)} replies with an audible gap, longest silence {ms(max(silences))}."
+    ]
+
+
+def one_card(results: Path) -> str:
+    """One card with NVIDIA MPS: what a cap on the LLM does for speech, and what it costs."""
+    names = {
+        "mps_off": "No MPS",
+        "mps_on": "MPS, no cap",
+        "mps_llm_50": "MPS, LLM at most 50%",
+        "mps_llm_25": "MPS, LLM at most 25%",
+    }
+    names = {n: title for n, title in names.items() if (results / n / "llm.csv").exists()}
+    found = [json.loads((results / n / "summary.json").read_text("utf-8")) for n in names]
+    slowest = [
+        [str(at[0]["calls"]), *(ms(lv["first_audio_ms"]["p95"]) for lv in at)]
+        for at in zip(*(run["levels"] for run in found), strict=True)
+    ]
+    return "\n\n".join(
+        [
+            comparison(results, names),
+            "**First audio, p95**",
+            table(["Callers", *names.values()], slowest),
+            "**Longest silence inside one reply**",
+            table(["Callers", *names.values()], longest_silences(results, list(names))),
+            "**LLM speed for one reply, p50 (tokens per second, waiting included)**",
+            table(["Callers", *names.values()], llm_speeds(results, list(names))),
+        ]
+    )
+
+
+def llm_speeds(results: Path, runs: Sequence[str]) -> list[list[str]]:
+    speeds: list[dict[int, list[float]]] = []
+    for name in runs:
+        by_level: dict[int, list[float]] = {}
+        for turn in read_turns(results / name / "llm.csv"):
+            speed = turn["tokens"] / turn["llm_infer_ms"] * 1000
+            by_level.setdefault(int(turn["calls"]), []).append(speed)
+        speeds.append(by_level)
+    return [
+        [str(level), *(f"{percentile(run[level], 50):.0f}" for run in speeds)]
+        for level in sorted(speeds[0])
+    ]
 
 
 def backends(results: Path) -> str:
@@ -699,6 +760,7 @@ def main() -> None:
         "realtime": realtime,
         "limits": limits,
         "cards": cards,
+        "one-card": one_card,
         "scaling": scaling,
         "backends": backends,
         "claims": claims,

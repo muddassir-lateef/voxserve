@@ -12,6 +12,7 @@ from bench.report import (
     fill,
     gapless,
     languages,
+    llm_speeds,
     replicas_note,
     scaling,
     speed_needed,
@@ -145,3 +146,10 @@ def test_a_comparison_names_the_callers_served_without_a_gap(tmp_path: Path) -> 
     assert "| 3 | 3/10 | 9/10 |" in text
     assert "without a single audible gap: one: 2; two: fewer than 2." in text
     assert "fullest card: 20.0 GiB" in text
+
+
+def test_llm_speed_is_tokens_per_second_for_each_level(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    rows = ["calls,call,turn,tokens,llm_infer_ms", "2,0,1,50,500", "2,1,1,30,600", "5,0,1,10,1000"]
+    (tmp_path / "a/llm.csv").write_text("\n".join(rows), "utf-8")
+    assert llm_speeds(tmp_path, ["a"]) == [["2", "50"], ["5", "10"]]
