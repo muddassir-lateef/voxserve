@@ -161,4 +161,4 @@ def test_the_pairs_add_up_to_what_the_readme_says() -> None:
     block = pairs(root / "bench/results")
     assert "| All | 124/408 | **0/408** | 1/312 |" in block
     readme = (root / "README.md").read_text("utf-8")
-    assert "124 of 408" in readme and "one reply in 312" in readme
+    assert "one audible gap in 312 replies" in readme and "124 in 408" in readme
