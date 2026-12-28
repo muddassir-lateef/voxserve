@@ -254,7 +254,9 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 - **A low limit causes gaps of its own.** The sentences of one reply are made one after another, so the second one has to queue again while the first is playing.
 - **Memory was not the limit here.** These runs left almost 2 GiB of the card free. That is not true of every test: the sweep reached 23.4 GiB at its peak, and two copies of the speech model filled the card.
 
-Each limit ran once, so small differences between columns mean nothing. Above five callers, read the gaps together with the first audio: with a low limit the share of gaps sometimes falls, while the wait for the first audio grows to many seconds. Replies did not go missing: all were answered, except 2 of 120 with 20 callers and a limit of 2.
+Each limit ran once, so small differences between columns mean nothing.
+
+**A low limit does not remove the silence, it seems to move it to the front.** With ten callers, a limit of 2 gives 49 replies with a gap in 100 and a limit of 16 gives 99, which looks better. But the first audio then takes 9.9 s instead of 2.0 s (p50). The caller waits before the reply instead of during it, and a count of gaps does not see that. Sentences waiting in the queue would explain it, but the cause was not isolated. Lost replies do not: all were answered, except 2 of 120 with 20 callers and a limit of 2. **So neither number is enough alone.** Time to first audio misses the gaps, and the gap count misses the wait, which is why the load test here reports both.
 
 ### Scaling out
 
