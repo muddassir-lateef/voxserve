@@ -124,10 +124,43 @@ if [[ $(nvidia-smi --list-gpus | wc -l) -ge 2 ]]; then
     (export CUDA_VISIBLE_DEVICES=0 && load cards_1 "$(at_once "$knee")" "$few")
     load cards_apart "$(at_once "$knee" configs/gpu-cards-apart.yaml)" "$few"
     load cards_2 "$(at_once "$knee" configs/gpu-cards-2.yaml)" "$few"
-    [[ -e $out/cards_2/copies.csv ]] || "$venvs/main/bin/python" -m bench.speech_copies \
-        --traces runs/traces --placement "$work/cards_2.cards" "$out/cards_2"
+    for setup in cards_1 cards_apart cards_2; do
+        [[ -e $out/$setup/copies.csv ]] || "$venvs/main/bin/python" -m bench.speech_copies \
+            --traces runs/traces --placement "$work/$setup.cards" "$out/$setup"
+    done
+    # The first run had a few short gaps with one caller. Do they come back?
+    load cards_apart_again "$(at_once "$knee" configs/gpu-cards-apart.yaml)" 1
 else
     echo "one card only: skipping cards_*"
+fi
+
+# One card again, with NVIDIA MPS: the models run at the same time instead of taking
+# turns, and the LLM may use only part of the card. Does speech keep its deadline?
+capped() { # capped <percent> <deployments...>: the config with that cap, to stdout's file name
+    local made percent=$1
+    made=$work/mps_$1_$2${3:-}.yaml
+    cp "$(at_once 8)" "$made"
+    shift
+    for name; do
+        sed -i "/^$name:/,/scaling:/s/scaling: {/scaling: { gpu_percent: $percent,/" "$made"
+    done
+    [[ $(grep -c "gpu_percent: $percent," "$made") -eq $# ]] && echo "$made"
+}
+mps() ( # mps <name> <config>
+    export CUDA_VISIBLE_DEVICES=0
+    load "$1" "$2" 2,3,5
+    [[ -e $out/$1/llm.csv ]] || "$venvs/main/bin/python" -m bench.llm_speed \
+        --traces runs/traces "$out/$1"
+)
+mps mps_off "$(at_once 8)"
+if command -v nvidia-cuda-mps-control >/dev/null; then
+    CUDA_VISIBLE_DEVICES=0 nvidia-cuda-mps-control -d
+    mps mps_on "$(at_once 8)"
+    mps mps_llm_50 "$(capped 50 llm)"
+    mps mps_llm_25 "$(capped 25 llm)"
+    echo quit | nvidia-cuda-mps-control
+else
+    echo "no NVIDIA MPS here: skipping mps_*"
 fi
 
 load demo configs/gpu.yaml 1

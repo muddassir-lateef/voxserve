@@ -120,6 +120,8 @@ class LlmChunk:
     text: str = ""
     tool_call: ToolCall | None = None
     is_final: bool = False
+    tokens: int | None = None
+    """Length of the whole reply, on the final chunk, if the runtime counts it."""
 
 
 @dataclass(frozen=True, slots=True)

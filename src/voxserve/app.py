@@ -17,6 +17,7 @@ from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 from ray import serve
 
+from voxserve import mps
 from voxserve.backends.builtin import default_registry
 from voxserve.backends.types import (
     AsrChunk,
@@ -96,9 +97,11 @@ class LLMDeployment:
         self._backend.start()
 
     async def generate(self, req: LlmRequest, trace: Carrier) -> AsyncGenerator[Served[LlmChunk]]:
-        with self._meter.work("llm.infer", trace):
+        with self._meter.work("llm.infer", trace) as span:
             async with aclosing(self._backend.infer(req)) as chunks:
                 async for chunk in chunks:
+                    if chunk.tokens is not None:
+                        span.set_attribute("tokens", chunk.tokens)
                     yield Served(chunk, self._meter.by())
 
 
@@ -271,8 +274,11 @@ def _deployment(cls: Any, **options: Any) -> Any:
 def _options(cfg: DeploymentConfig) -> dict[str, Any]:
     scaling = cfg.scaling
     actor: dict[str, Any] = {"num_cpus": scaling.num_cpus, "num_gpus": scaling.num_gpus}
-    if cfg.python:
-        actor["runtime_env"] = {"py_executable": cfg.python}
+    runtime: dict[str, Any] = {"py_executable": cfg.python} if cfg.python else {}
+    if cap := mps.environment(scaling.gpu_percent):
+        runtime["env_vars"] = cap
+    if runtime:
+        actor["runtime_env"] = runtime
     return {
         "ray_actor_options": actor,
         "max_ongoing_requests": scaling.max_ongoing_requests,
@@ -309,6 +315,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     cfg = load_config(args.config)
+    if any(leg.scaling.gpu_percent for leg in (cfg.asr, cfg.llm, cfg.tts)):
+        mps.require_daemon()
     serve.start(http_options={"host": args.host, "port": args.port})
     # Imported by name, so replicas in other environments can find the classes.
     from voxserve import app

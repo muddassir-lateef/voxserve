@@ -131,13 +131,14 @@ class VllmLlm:
             )
         }
         parser = ToolCallParser(req.tools)
-        reason = None
+        reason, tokens = None, 0
         pieces = self._engine.generate(
             prompt, max_tokens=req.max_tokens, temperature=req.temperature
         )
         async with aclosing(pieces):
             async for piece in pieces:
                 reason = piece.finish_reason
+                tokens += piece.tokens
                 for item in parser.push(piece.text):
                     if isinstance(item, ToolCall):
                         yield LlmChunk(tool_call=item)
@@ -147,4 +148,4 @@ class VllmLlm:
             raise BackendError("vLLM ended the reply early")
         for text in parser.finish():
             yield LlmChunk(text=text)
-        yield LlmChunk(is_final=True)
+        yield LlmChunk(is_final=True, tokens=tokens)

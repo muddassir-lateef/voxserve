@@ -27,7 +27,7 @@ type Carrier = Mapping[str, str]
 COLUMNS = (
     "trace_id", "span_id", "parent_id", "service", "name", "start_ns", "duration_ms", "status",
     "backend", "model_id", "replica_id", "batch_size", "concurrency",
-    "turn", "outcome", "cancelled", "first_partial_supported",
+    "turn", "outcome", "cancelled", "first_partial_supported", "tokens",
 )  # fmt: skip
 
 

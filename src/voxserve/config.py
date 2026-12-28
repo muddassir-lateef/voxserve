@@ -55,6 +55,8 @@ class ScalingConfig(_Strict):
     num_cpus: float = Field(default=1, ge=0)
     num_gpus: float = Field(default=0, ge=0)
     """Scheduling only. Ray does not enforce GPU memory."""
+    gpu_percent: int | None = Field(default=None, ge=1, le=100)
+    """Most of the card's compute each replica may use at once. Needs NVIDIA MPS."""
     max_ongoing_requests: int = Field(default=8, ge=1)
     """Per replica. Must reach the batch size, or batches never fill."""
     target_ongoing_requests: float = Field(default=2, gt=0)

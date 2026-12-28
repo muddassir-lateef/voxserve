@@ -104,7 +104,7 @@ class FakeEngine:
 
     def __init__(self, cfg: ModelConfig, opts: EngineOptions, **engine_args: Any) -> None:
         self.tokenizer = FakeTokenizer()
-        self.pieces = [Piece("Guten ", None), Piece("Tag", "stop")]
+        self.pieces = [Piece("Guten ", None, 2), Piece("Tag", "stop", 1)]
         self.active = 0
         self.most = 0
         FakeEngine.last = self
@@ -159,7 +159,7 @@ def test_partials_and_batches_share_the_engine(monkeypatch: pytest.MonkeyPatch) 
 
 def test_a_cut_off_reply_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     backend = started(Leg.LLM, monkeypatch)
-    FakeEngine.last.pieces = [Piece("Gut", None)]
+    FakeEngine.last.pieces = [Piece("Gut", None, 1)]
 
     async def run() -> None:
         async for _ in backend.infer(ASKED):

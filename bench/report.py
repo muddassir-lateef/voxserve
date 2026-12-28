@@ -533,8 +533,11 @@ def cards(results: Path) -> str:
         ]
         for level in levels
     ]
-    with (results / "cards_2/copies.csv").open(encoding="utf-8") as f:
-        spoken = list(csv.DictReader(f))
+    copies = {}
+    for name in names:
+        with (results / name / "copies.csv").open(encoding="utf-8") as f:
+            copies[name] = list(csv.DictReader(f))
+    spoken = copies["cards_2"]
     split = []
     for level in levels:
         row = [f"{level:.0f}"]
@@ -547,14 +550,45 @@ def cards(results: Path) -> str:
             row.append(f"{sum(s > AUDIBLE_MS for s in silences)}/{len(silences)}")
         split.append(row)
     both = sum(r["copy"] == "both" for r in spoken)
+
+    def gaps(rows: list[dict[str, str]]) -> str:
+        late = sum(float(r["silence_ms"]) > AUDIBLE_MS for r in rows)
+        return f"{late}/{len(rows)}" if rows else "-"
+
+    busy = []
+    for low, high in ((1, 1), (2, 2), (3, 4), (5, 6), (7, 8), (9, 10)):
+        now = {
+            name: [r for r in rows if r["calls"] != "1" and low <= int(r["at_once"]) <= high]
+            for name, rows in copies.items()
+        }
+        shared, own = (
+            [r for r in now["cards_2"] if r["copy"] == copy] for copy in ("shared card", "own card")
+        )
+        columns = (now["cards_1"], shared, own, now["cards_apart"])
+        busy.append(
+            [f"{low}" if low == high else f"{low} to {high}", *(gaps(rows) for rows in columns)]
+        )
     return "\n\n".join(
         [
+            "**Two copies of the speech model in the same calls: replies with an audible gap**",
+            table(["Callers", "Copy next to the LLM", "Copy with a card to itself"], split),
+            f"{both} replies used both copies and are left out.",
+            "**Replies with an audible gap, by how many sentences the copy was making at once** "
+            "(two callers or more)",
+            table(
+                [
+                    "At once",
+                    "Shared card (A)",
+                    "Shared card (B)",
+                    "Own card (B)",
+                    "Own card (C)",
+                ],
+                busy,
+            ),
+            "**All three setups**",
             comparison(results, names),
             "**Longest silence inside one reply**",
             table(["Callers", *names.values()], longest),
-            "**Two cards, a speech copy on each: replies with an audible gap, by copy**",
-            table(["Callers", "Copy next to the LLM", "Copy with a card to itself"], split),
-            f"{both} replies used both copies and are left out of the last table.",
         ]
     )
 

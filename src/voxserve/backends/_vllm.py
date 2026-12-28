@@ -31,6 +31,7 @@ class EngineOptions(BaseModel):
 class Piece:
     text: str
     finish_reason: str | None
+    tokens: int
 
 
 class Engine:
@@ -71,7 +72,7 @@ class Engine:
         async with aclosing(stream) as outputs:
             async for output in outputs:
                 [completion] = output.outputs
-                yield Piece(completion.text, completion.finish_reason)
+                yield Piece(completion.text, completion.finish_reason, len(completion.token_ids))
 
     def shutdown(self) -> None:
         self._llm.shutdown()
