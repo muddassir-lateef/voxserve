@@ -467,11 +467,16 @@ Measured on two RTX A5000 24 GB on RunPod, 16.1 CPU cores of an Intel(R) Xeon(R)
 
 The machine had two cards, but these runs used only one.
 
-**With three callers, the 50% cap costs almost nothing compared with a card without MPS.** Gaps fall from 32 to none, the first audio does not come later, and each reply is written at 42 instead of 43 tokens per second. With two callers the LLM does lose speed: 45 instead of 54. In the run with MPS and no cap the LLM was faster (54 with three callers), so the cap seems to trade that gain for steady speech. At 25% there is a real price: 25 to 29 tokens per second, and replies start later.
+**What the 50% cap costs depends on the comparison.** Both are for three callers:
+
+- **Against a card without MPS, which is what most people run today: almost nothing.** Gaps fall from 32 to none, the first audio does not come later, and the LLM writes 42 instead of 43 tokens per second for each reply. With two callers it does lose speed, 45 instead of 54.
+- **Against MPS without a cap, which shows the price of the cap alone: 22% of the LLM's speed,** 42 instead of 54 tokens per second.
+
+At 25% the price is real in both: 25 to 29 tokens per second, and replies start later.
 
 **For the money:** this is three callers on one card, against about five on two cards when the speech model has its own. A setting does more per card than a second card, as far as these single runs can say. Both together were not tested.
 
-**Can the difference be chance?** Runs of the same setup do differ, as the last table shows. With three callers and no cap, four runs had 30 to 32 replies with gaps and one had 53. The capped run had none, far outside that range. Smaller differences are not safe to read: MPS without a cap against no MPS, or 25% against 50% with five callers. Why the run with 53 was worse is not known. It had the same type of card, processor, driver and settings as the no-MPS run here, but was on other physical cards, a day earlier, with a slightly older version of the code (without token counting and the MPS setting).
+**Can the difference be chance?** Runs of the same setup do differ, as the last table shows. With three callers and no cap, four runs had 30 to 32 replies with gaps and one had 53. The capped run had none, far outside that range. It also ran on the same card as the no-MPS run with 32, in the same session, so a better machine does not explain it. What one pair of runs cannot rule out is something that changed between them. Smaller differences are not safe to read: MPS without a cap against no MPS, or 25% against 50% with five callers. Why the run with 53 was worse is not known. It had the same type of card, processor, driver and settings as the no-MPS run here, but was on other physical cards, a day earlier, with a slightly older version of the code (without token counting and the MPS setting).
 
 **The prediction, and what happened.** The left side was [published before the test](https://github.com/muddassir-lateef/voxserve/commit/9c95cc2). It assumed that the speech model needs about 68% of the card (1.33 of 1.95).
 
@@ -486,7 +491,7 @@ The machine had two cards, but these runs used only one.
 - **The 68% estimate was too simple.** It treats the card as one supply that is split in fixed shares. One possible reason is that the LLM does not compute all the time, so the speech model often gets more than half. That was not measured.
 - **This makes the LLM the main cause of the gaps on a shared card.** It does not show what the two compete for: a program that computes less also uses less memory bandwidth.
 - **Five callers are still too many for one card.** A stricter cap did not remove the gaps, so something else may limit it there. Speech recognition, which had no cap, is one candidate. The speech model on its own card had one gap in 100 replies with five callers.
-- **The margin with three callers is thin at 50%.** The longest silence was 96 ms, and 100 ms counts as audible. That was one reply, though: 95% of them stayed at or below 33 ms.
+- **One reply came close to a gap with three callers at 50%.** 95% of the replies had no silence longer than 33 ms, but the worst had 96 ms, and 100 ms counts as audible.
 - **Each version ran once,** and one and four callers were not tested with MPS.
 
 **To use it,** start the MPS daemon and set the cap in the config. The app refuses to start if a cap is set and the daemon does not answer. The published image is older than this setting, so run it from a clone of this repository. No config sets it by default.
