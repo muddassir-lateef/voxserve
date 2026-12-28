@@ -46,7 +46,7 @@ Typical values (p50; peak for memory) with one caller, on one RTX A5000 24 GB on
 - **Every millisecond has an owner.** Each turn is one trace. A live page shows both voices, the transcript and what each model is doing, as it happens.
 - **Measured until it breaks.** Load tests go from 1 to 100 callers. One caller is served smoothly. With two, some replies already have an audible gap, and with five, most do.
 - **The cause, isolated.** One card shared by all three models serves one caller without gaps. A card that only makes speech serves about five. In the same calls, a speech copy next to the LLM had gaps in 26 of 46 replies, and one on its own card in 0 of 53. [How this was tested](#is-it-the-shared-card).
-- **And a fix for one card.** Limiting the LLM to half of the card's compute brings one card from one caller without gaps to three, and replies start about as fast as before. Per card, that is more than a second card gave. Measured once so far. [What it costs](#can-one-card-be-enough).
+- **And a fix for one card.** Limiting the LLM to half of the card's compute brings one card from one caller without gaps to three, tested on four cards: 0 of 408 replies had a gap, against 124 without the limit. Replies start about as fast as before. Per card, that is more than a second card gave. [What it costs](#can-one-card-be-enough).
 - **Vendor claims, tested.** Two speed claims from the model cards, [measured again](#vendor-claims-tested) on this card.
 
 > This is a benchmark and demo repository. It is not production software, and nobody is running it as a service.
@@ -395,9 +395,31 @@ Setup C with one caller, measured again later on a newly rented machine of the s
 
 ### Can one card be enough?
 
-**Yes, for three callers, if the LLM may use at most half of the card's compute. With that cap, 202 replies with two and three callers had no audible gap. Without it, 39 had one. The typical wait for a reply did not get longer. The capped version ran once, so this still has to be repeated.**
+**Yes, for three callers, if the LLM may use at most half of the card's compute. This held on four different cards. Without the cap, 124 of 408 replies had an audible gap. With it, none did, and the typical wait was shorter on three cards and 108 ms longer on one. With four callers, one reply in 312 had a gap.**
 
-By default, the driver lets the programs on a card take turns and gives none of them priority. [NVIDIA MPS](https://docs.nvidia.com/deploy/mps/index.html) lets them run at the same time and can cap how much of the card's compute each may use. Four versions ran one after another on the same card, with at most 8 sentences at once. Only the LLM was capped.
+By default, the driver lets the programs on a card take turns and gives none of them priority. [NVIDIA MPS](https://docs.nvidia.com/deploy/mps/index.html) lets them run at the same time and can cap how much of the card's compute each may use. Here only the LLM is capped, and at most 8 sentences are made at once.
+
+<!-- results:pairs -->
+**Replies with an audible gap, on four cards, each compared with itself**
+
+| Card | 3 callers, no cap | 3 callers, LLM at 50% | 4 callers, LLM at 50% | First audio p50, 3 callers (no cap / 50%) | LLM tokens/s, 3 callers (no cap / 50%) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 32/102 | **0/102** | - | 1,077 ms / 927 ms | 43 / 42 |
+| 2 | 28/102 | **0/102** | 0/104 | 1,066 ms / 966 ms | 42 / 38 |
+| 3 | 22/102 | **0/102** | 0/104 | 993 ms / 1,101 ms | 43 / 43 |
+| 4 | 42/102 | **0/102** | 1/104 | 1,149 ms / 1,007 ms | 43 / 41 |
+| All | 124/408 | **0/408** | 1/312 | - | - |
+
+Longest silence inside a reply with three callers and the cap, p50 / p95 / worst reply, card by card: 0 / 33 / 96 ms; 0 / 0 / 35 ms; 0 / 0 / 11 ms; 0 / 0 / 81 ms.
+
+Every run of this setup without a cap, with room for at least 4 sentences at once: with 2 callers 6, 7, 7, 14, 27 of about 100 replies had a gap; with 3 callers 22, 28, 30, 31, 32, 32, 42, 53 of about 100 replies had a gap.
+
+Card 1: two RTX A5000 24 GB on RunPod, 16.1 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz; card 2: one RTX A5000 24 GB on RunPod, 10.2 CPU cores of an AMD EPYC 7B13 64-Core Processor; card 3: one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz; card 4: one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz.
+<!-- /results -->
+
+**Why pairs:** the same setup gives quite different results from one rented card to the next, as the list of uncapped runs shows. So each card is compared with itself, in one session. On card 3 the capped run came first, so a drift over time does not explain the difference either.
+
+**Different caps, on the first card:**
 
 <!-- results:one-card -->
 **Replies with an audible gap**
@@ -456,27 +478,20 @@ Measured on two RTX A5000 24 GB on RunPod, 16.1 CPU cores of an Intel(R) Xeon(R)
 | 2 | 54 | 55 | 45 | 29 |
 | 3 | 43 | 54 | 42 | 27 |
 | 5 | 39 | 49 | 38 | 25 |
-
-**How much runs differ: 5 runs on one card without a cap, against the one with the LLM at 50%** (about 100 replies each)
-
-| Callers | Replies with a gap, no cap | LLM at 50% | First audio p50, no cap | LLM at 50% |
-| --- | --- | --- | --- | --- |
-| 2 | 6, 7, 7, 14, 27 | 0 | 964 to 1,072 ms | 952 ms |
-| 3 | 30, 31, 32, 32, 53 | 0 | 1,027 to 1,115 ms | 927 ms |
 <!-- /results -->
 
 The machine had two cards, but these runs used only one.
 
 **What the 50% cap costs depends on the comparison.** Both are for three callers:
 
-- **Against a card without MPS, which is what most people run today: almost nothing.** Gaps fall from 32 to none, the first audio does not come later, and the LLM writes 42 instead of 43 tokens per second for each reply. With two callers it does lose speed, 45 instead of 54.
-- **Against MPS without a cap, which shows the price of the cap alone: 22% of the LLM's speed,** 42 instead of 54 tokens per second.
+- **Against a card without MPS, which is what most people run today: little.** The gaps disappear. The LLM writes 0 to 10% fewer tokens per second for each reply, depending on the card. The first audio came earlier on three cards and later on one. With two callers, tested on one card, the LLM went from 54 to 45 tokens per second.
+- **Against MPS without a cap, which shows the price of the cap alone: 22% of the LLM's speed,** 42 instead of 54 tokens per second. This was measured on one card.
 
 At 25% the price is real in both: 25 to 29 tokens per second, and replies start later.
 
-**For the money:** this is three callers on one card, against about five on two cards when the speech model has its own. A setting does more per card than a second card, as far as these single runs can say. Both together were not tested.
+**For the money:** a setting does more per card than a second card. One card with the cap serves three callers without gaps, and four with one gap in 312 replies. Two cards, with the speech model alone on one, serve about five, with one gap in 100 replies. The two-card result was measured once, and both together were not tested.
 
-**Can the difference be chance?** Runs of the same setup do differ, as the last table shows. With three callers and no cap, four runs had 30 to 32 replies with gaps and one had 53. The capped run had none, far outside that range. It also ran on the same card as the no-MPS run with 32, in the same session, so a better machine does not explain it. What one pair of runs cannot rule out is something that changed between them. Smaller differences are not safe to read: MPS without a cap against no MPS, or 25% against 50% with five callers. Why the run with 53 was worse is not known. It had the same type of card, processor, driver and settings as the no-MPS run here, but was on other physical cards, a day earlier, with a slightly older version of the code (without token counting and the MPS setting).
+**Small differences are not safe to read.** Uncapped runs differ too much from each other to say whether MPS without a cap beats no MPS, or whether 25% beats 50% with five callers. Why some cards do worse is not known.
 
 **The prediction, and what happened.** The left side was [published before the test](https://github.com/muddassir-lateef/voxserve/commit/9c95cc2). It assumed that the speech model needs about 68% of the card (1.33 of 1.95).
 
@@ -491,16 +506,16 @@ At 25% the price is real in both: 25 to 29 tokens per second, and replies start 
 - **The 68% estimate was too simple.** It treats the card as one supply that is split in fixed shares. One possible reason is that the LLM does not compute all the time, so the speech model often gets more than half. That was not measured.
 - **This makes the LLM the main cause of the gaps on a shared card.** It does not show what the two compete for: a program that computes less also uses less memory bandwidth.
 - **Five callers are still too many for one card.** A stricter cap did not remove the gaps, so something else may limit it there. Speech recognition, which had no cap, is one candidate. The speech model on its own card had one gap in 100 replies with five callers.
-- **One reply came close to a gap with three callers at 50%.** 95% of the replies had no silence longer than 33 ms, but the worst had 96 ms, and 100 ms counts as audible.
-- **Each version ran once,** and one and four callers were not tested with MPS.
+- **The closest calls with the cap:** with three callers, the worst silence in 408 replies was 96 ms, and 100 ms counts as audible. With four callers it was 103 ms, on the card that also had the most gaps without the cap.
+- **Not tested:** one caller with MPS, and four callers without a cap on these cards. Another card had 53 gaps in 104 replies there ([the best limit](#the-best-limit)), but it was not compared with itself.
 
-**Does it hold on other cards? This is a prediction, written down before the test.** The runs above compare the cap on one card. The same comparison will run on three more newly rented A5000s, each compared with itself: three callers without the cap, three with it, and four with it. On the second machine the capped run comes first. This does not test the effect once more on the same card, but whether it holds on others.
+**Does it hold on other cards? It did, on all three.** This prediction was also [published before the test](https://github.com/muddassir-lateef/voxserve/commit/230f297). It asks whether the effect holds on other cards, not whether it exists on the first one. More than 5 gaps with the cap, next to a normal run without it, would have meant that the claim does not hold on that card.
 
-| On each of three machines | Predicted replies with a gap |
-| --- | --- |
-| 3 callers, no cap | 30 to 53 of 102 |
-| 3 callers, the LLM capped at 50% | 0 or 1 of 102. More than 5, while the run without a cap is in its usual range, would mean that the claim does not hold on that machine |
-| 4 callers, the LLM capped at 50% | A few, 1 to 8 of 104, because five callers had 10 of 100 |
+| On each of three more cards | Predicted replies with a gap | Measured |
+| --- | --- | --- |
+| 3 callers, no cap | 30 to 53 of 102 | **Partly wrong:** 28, 22 and 42. Two cards did better than expected |
+| 3 callers, the LLM capped at 50% | 0 or 1 of 102 | **As predicted:** 0, 0 and 0 |
+| 4 callers, the LLM capped at 50% | 1 to 8 of 104 | **Better than predicted:** 0, 0 and 1 |
 
 **To use it,** start the MPS daemon and set the cap in the config. The app refuses to start if a cap is set and the daemon does not answer. The published image is older than this setting, so run it from a clone of this repository. No config sets it by default.
 
@@ -594,7 +609,7 @@ Considered and rejected:
 ## Limitations
 
 - **Scaling was only tested for the speech model, on one and two cards.** Everything outside [Scaling out](#scaling-out) and [the two-card test](#is-it-the-shared-card) ran with one replica per model. Each setup ran once, except setup C with one caller. More than two cards, and more than ten callers on two cards, are not measured.
-- The card serves one caller smoothly. With two callers, 5 to 27 of 100 replies had an audible gap, depending on the settings and the machine, with three a third to a half, and with five most of them. [Capping the LLM](#can-one-card-be-enough) removes the gaps with two and three callers, measured once.
+- The card serves one caller smoothly. With two callers, 5 to 27 of 100 replies had an audible gap, depending on the settings and the machine, with three a third to a half, and with five most of them. [Capping the LLM](#can-one-card-be-enough) removes the gaps with three callers, measured on four A5000s. Other card types were not tested.
 - The test audio is synthetic and clean. Some recognition errors come from the synthetic voice, so the error rates compare runtimes and say nothing about real telephone calls.
 - English was only measured with one caller. The load test, the speech recognition comparison and the interruptions are in German.
 - Every caller says the same two sentences, and the reply times do not include a real network.

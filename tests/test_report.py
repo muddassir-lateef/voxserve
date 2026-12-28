@@ -13,6 +13,7 @@ from bench.report import (
     gapless,
     languages,
     llm_speeds,
+    pairs,
     replicas_note,
     scaling,
     speed_needed,
@@ -153,3 +154,11 @@ def test_llm_speed_is_tokens_per_second_for_each_level(tmp_path: Path) -> None:
     rows = ["calls,call,turn,tokens,llm_infer_ms", "2,0,1,50,500", "2,1,1,30,600", "5,0,1,10,1000"]
     (tmp_path / "a/llm.csv").write_text("\n".join(rows), "utf-8")
     assert llm_speeds(tmp_path, ["a"]) == [["2", "50"], ["5", "10"]]
+
+
+def test_the_pairs_add_up_to_what_the_readme_says() -> None:
+    root = Path(__file__).parents[1]
+    block = pairs(root / "bench/results")
+    assert "| All | 124/408 | **0/408** | 1/312 |" in block
+    readme = (root / "README.md").read_text("utf-8")
+    assert "124 of 408" in readme and "one reply in 312" in readme

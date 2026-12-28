@@ -605,48 +605,100 @@ def silences(results: Path, runs: Sequence[str]) -> list[list[str]]:
     ]
 
 
-UNCAPPED = ("parallel_4", "parallel_8", "parallel_16", "cards_1", "mps_off")
+PAIRS = {
+    "mps_off": "mps_llm_50",
+    "pair_1_off": "pair_1_50",
+    "pair_2_off": "pair_2_50",
+    "pair_3_off": "pair_3_50",
+}
+
+
+def pairs(results: Path) -> str:
+    """The cap on several cards, each compared with itself."""
+
+    def load(name: str) -> tuple[str, dict[int, dict[str, Any]]]:
+        run = json.loads((results / name / "summary.json").read_text("utf-8"))
+        return run["hardware"], {lv["calls"]: lv for lv in run["levels"]}
+
+    def gaps(level: dict[str, Any]) -> str:
+        return f"{level['replies_with_silence']}/{level['turns']}"
+
+    rows, machines = [], []
+    off_total, capped_total, four_total = [0, 0], [0, 0], [0, 0]
+    for number, (off, capped) in enumerate(PAIRS.items(), 1):
+        machine, without = load(off)
+        with_cap = load(capped)[1]
+        machines.append(f"{number}: {machine}")
+        speeds = [
+            next(row[1] for row in llm_speeds(results, [n]) if row[0] == "3") for n in (off, capped)
+        ]
+        counted = [(off_total, without[3]), (capped_total, with_cap[3])]
+        if 4 in with_cap:
+            counted.append((four_total, with_cap[4]))
+        for total, level in counted:
+            total[0] += level["replies_with_silence"]
+            total[1] += level["turns"]
+        waits = [ms(run[3]["first_audio_ms"]["p50"]) for run in (without, with_cap)]
+        rows.append(
+            [
+                str(number),
+                gaps(without[3]),
+                f"**{gaps(with_cap[3])}**",
+                gaps(with_cap[4]) if 4 in with_cap else "-",
+                " / ".join(waits),
+                " / ".join(speeds),
+            ]
+        )
+    rows.append(
+        [
+            "All",
+            f"{off_total[0]}/{off_total[1]}",
+            f"**{capped_total[0]}/{capped_total[1]}**",
+            f"{four_total[0]}/{four_total[1]}",
+            *["-"] * 2,
+        ]
+    )
+    worst = [silences(results, [capped]) for capped in PAIRS.values()]
+    three = [next(row[1] for row in run if row[0] == "3") for run in worst]
+    return "\n\n".join(
+        [
+            "**Replies with an audible gap, on four cards, each compared with itself**",
+            table(
+                [
+                    "Card",
+                    "3 callers, no cap",
+                    "3 callers, LLM at 50%",
+                    "4 callers, LLM at 50%",
+                    "First audio p50, 3 callers (no cap / 50%)",
+                    "LLM tokens/s, 3 callers (no cap / 50%)",
+                ],
+                rows,
+            ),
+            "Longest silence inside a reply with three callers and the cap, p50 / p95 / worst "
+            f"reply, card by card: {'; '.join(three)}.",
+            "Every run of this setup without a cap, with room for at least 4 sentences at once: "
+            f"{uncapped(results)}.",
+            f"Card {'; card '.join(machines)}.",
+        ]
+    )
+
+
+UNCAPPED = ("parallel_4", "parallel_8", "parallel_16", "cards_1", *PAIRS)
 """One card, no cap. The limit on sentences at once cannot matter with two or three callers,
 who never need more than two or three at a time."""
 
 
-def run_to_run(results: Path) -> list[str]:
-    """How far runs of the same setup differ, against the run with the cap."""
-    if not all((results / n / "summary.json").exists() for n in UNCAPPED):
-        return []
-
-    def levels(name: str) -> dict[int, dict[str, Any]]:
-        run = json.loads((results / name / "summary.json").read_text("utf-8"))
-        return {lv["calls"]: lv for lv in run["levels"]}
-
-    uncapped, capped = [levels(n) for n in UNCAPPED], levels("mps_llm_50")
-    rows = []
-    for calls in (2, 3):
-        gaps = sorted(run[calls]["replies_with_silence"] for run in uncapped)
-        waits = [run[calls]["first_audio_ms"]["p50"] for run in uncapped]
-        rows.append(
-            [
-                str(calls),
-                ", ".join(map(str, gaps)),
-                str(capped[calls]["replies_with_silence"]),
-                f"{min(waits):,.0f} to {max(waits):,.0f} ms",
-                ms(capped[calls]["first_audio_ms"]["p50"]),
-            ]
-        )
-    return [
-        f"**How much runs differ: {len(UNCAPPED)} runs on one card without a cap, "
-        "against the one with the LLM at 50%** (about 100 replies each)",
-        table(
-            [
-                "Callers",
-                "Replies with a gap, no cap",
-                "LLM at 50%",
-                "First audio p50, no cap",
-                "LLM at 50%",
-            ],
-            rows,
-        ),
-    ]
+def uncapped(results: Path) -> str:
+    """How far runs of the same setup differ."""
+    found: dict[int, list[int]] = {2: [], 3: []}
+    for name in UNCAPPED:
+        for level in json.loads((results / name / "summary.json").read_text("utf-8"))["levels"]:
+            if level["calls"] in found:
+                found[level["calls"]].append(level["replies_with_silence"])
+    return "; ".join(
+        f"with {calls} callers {', '.join(map(str, sorted(gaps)))} of about 100 replies had a gap"
+        for calls, gaps in found.items()
+    )
 
 
 def repeated(results: Path) -> list[str]:
@@ -684,7 +736,6 @@ def one_card(results: Path) -> str:
             table(["Callers", *names.values()], silences(results, list(names))),
             "**LLM speed for one reply, p50 (tokens per second, waiting included)**",
             table(["Callers", *names.values()], llm_speeds(results, list(names))),
-            *run_to_run(results),
         ]
     )
 
@@ -809,6 +860,7 @@ def main() -> None:
         "realtime": realtime,
         "limits": limits,
         "cards": cards,
+        "pairs": pairs,
         "one-card": one_card,
         "scaling": scaling,
         "backends": backends,
