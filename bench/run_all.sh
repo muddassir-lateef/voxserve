@@ -170,7 +170,13 @@ if command -v nvidia-cuda-mps-control >/dev/null; then
         echo quit | nvidia-cuda-mps-control
     }
     for pair in ${PAIRS:-1 2 3}; do
-        if [[ $pair = 2 ]]; then pair_50 2 && pair_off 2; else pair_off "$pair" && pair_50 "$pair"; fi
+        if [[ $pair = 2 ]]; then
+            pair_50 2
+            pair_off 2
+        else
+            pair_off "$pair"
+            pair_50 "$pair"
+        fi
         [[ -e $out/pair_${pair}_off/card.txt ]] ||
             nvidia-smi --id=0 --query-gpu=uuid,driver_version --format=csv,noheader \
                 >"$out/pair_${pair}_off/card.txt"
