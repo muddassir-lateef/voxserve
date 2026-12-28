@@ -254,7 +254,7 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 - **A low limit causes gaps of its own.** The sentences of one reply are made one after another, so the second one has to queue again while the first is playing.
 - **Memory was not the limit here.** These runs left almost 2 GiB of the card free. That is not true of every test: the sweep reached 23.4 GiB at its peak, and two copies of the speech model filled the card.
 
-Each limit ran once, so small differences between columns mean nothing.
+Each limit ran once, so small differences between columns mean nothing. Above five callers, read the gaps together with the first audio: with a low limit the share of gaps sometimes falls, while the wait for the first audio grows to many seconds. Replies did not go missing: all were answered, except 2 of 120 with 20 callers and a limit of 2.
 
 ### Scaling out
 
@@ -296,7 +296,7 @@ Measured on one RTX A5000 24 GB on RunPod, 7.7 CPU cores of an Intel(R) Xeon(R) 
 
 This is the cleanest comparison in this repository. Same run, same machine, same load: only the card differs, so differences between runs cannot explain it. Nor can the amount of work: the second table shows that the shared card has gaps even when it makes only one or two sentences at once, and the copy with its own card has none.
 
-**What sharing costs:** a card shared with the LLM and speech recognition serves one caller without gaps. A card that only makes speech serves about five, with one gap of 106 ms in 100 replies. That is roughly five times the callers, for twice the cards. Between five and ten callers nothing was tested.
+**What sharing costs:** a card shared with the LLM and speech recognition serves one caller without gaps. A card that only makes speech serves about five, with one gap of 106 ms in 100 replies. That is roughly five times the callers, for twice the cards. Between five and ten callers nothing was tested. Every reply in this test was answered, also with ten callers, so the shares can be compared.
 
 The first table splits setup B by copy, and the second sorts replies by how busy the speech model was. The others compare three setups, one after another, on one machine with two A5000s and at most 8 sentences at once: everything on one card (A), a speech copy on each card (B), and the speech model alone on the second card (C).
 
