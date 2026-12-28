@@ -471,7 +471,7 @@ The machine had two cards, but these runs used only one.
 
 **For the money:** this is three callers on one card, against about five on two cards when the speech model has its own. A setting does more per card than a second card, as far as these single runs can say. Both together were not tested.
 
-**Can the difference be chance?** Runs of the same setup do differ, as the last table shows. With three callers and no cap, four runs had 30 to 32 replies with gaps and one had 53. The capped run had none, far outside that range. Smaller differences are not safe to read: MPS without a cap against no MPS, or 25% against 50% with five callers. Why the run with 53 was worse is not known. It had the same type of card, processor, driver and settings as the no-MPS run here, but was on other physical cards, a day earlier.
+**Can the difference be chance?** Runs of the same setup do differ, as the last table shows. With three callers and no cap, four runs had 30 to 32 replies with gaps and one had 53. The capped run had none, far outside that range. Smaller differences are not safe to read: MPS without a cap against no MPS, or 25% against 50% with five callers. Why the run with 53 was worse is not known. It had the same type of card, processor, driver and settings as the no-MPS run here, but was on other physical cards, a day earlier, with a slightly older version of the code (without token counting and the MPS setting).
 
 **The prediction, and what happened.** The left side was [published before the test](https://github.com/muddassir-lateef/voxserve/commit/9c95cc2). It assumed that the speech model needs about 68% of the card (1.33 of 1.95).
 
