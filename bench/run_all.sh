@@ -146,9 +146,9 @@ capped() { # capped <percent> <deployments...>: the config with that cap, to std
     done
     [[ $(grep -c "gpu_percent: $percent," "$made") -eq $# ]] && echo "$made"
 }
-mps() ( # mps <name> <config>
+mps() ( # mps <name> <config> [levels]
     export CUDA_VISIBLE_DEVICES=0
-    load "$1" "$2" 2,3,5
+    load "$1" "$2" "${3:-2,3,5}"
     [[ -e $out/$1/llm.csv ]] || "$venvs/main/bin/python" -m bench.llm_speed \
         --traces runs/traces "$out/$1"
 )
@@ -159,6 +159,22 @@ if command -v nvidia-cuda-mps-control >/dev/null; then
     mps mps_llm_50 "$(capped 50 llm)"
     mps mps_llm_25 "$(capped 25 llm)"
     echo quit | nvidia-cuda-mps-control
+
+    # Does it hold on other cards? Every pair is one machine with and without the cap. The
+    # published pairs each ran on a newly rented one, with PAIRS=1, PAIRS=2 and PAIRS=3.
+    # The second pair starts with the cap, so that a drift over time cannot favour one side.
+    pair_off() { mps "pair_$1_off" "$(at_once 8)" 3; }
+    pair_50() {
+        CUDA_VISIBLE_DEVICES=0 nvidia-cuda-mps-control -d
+        mps "pair_$1_50" "$(capped 50 llm)" 3,4
+        echo quit | nvidia-cuda-mps-control
+    }
+    for pair in ${PAIRS:-1 2 3}; do
+        if [[ $pair = 2 ]]; then pair_50 2 && pair_off 2; else pair_off "$pair" && pair_50 "$pair"; fi
+        [[ -e $out/pair_${pair}_off/card.txt ]] ||
+            nvidia-smi --id=0 --query-gpu=uuid,driver_version --format=csv,noheader \
+                >"$out/pair_${pair}_off/card.txt"
+    done
 else
     echo "no NVIDIA MPS here: skipping mps_*"
 fi

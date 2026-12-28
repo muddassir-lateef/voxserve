@@ -494,6 +494,14 @@ At 25% the price is real in both: 25 to 29 tokens per second, and replies start 
 - **One reply came close to a gap with three callers at 50%.** 95% of the replies had no silence longer than 33 ms, but the worst had 96 ms, and 100 ms counts as audible.
 - **Each version ran once,** and one and four callers were not tested with MPS.
 
+**Does it hold on other cards? This is a prediction, written down before the test.** The runs above compare the cap on one card. The same comparison will run on three more newly rented A5000s, each compared with itself: three callers without the cap, three with it, and four with it. On the second machine the capped run comes first. This does not test the effect once more on the same card, but whether it holds on others.
+
+| On each of three machines | Predicted replies with a gap |
+| --- | --- |
+| 3 callers, no cap | 30 to 53 of 102 |
+| 3 callers, the LLM capped at 50% | 0 or 1 of 102. More than 5, while the run without a cap is in its usual range, would mean that the claim does not hold on that machine |
+| 4 callers, the LLM capped at 50% | A few, 1 to 8 of 104, because five callers had 10 of 100 |
+
 **To use it,** start the MPS daemon and set the cap in the config. The app refuses to start if a cap is set and the daemon does not answer. The published image is older than this setting, so run it from a clone of this repository. No config sets it by default.
 
 ```bash
