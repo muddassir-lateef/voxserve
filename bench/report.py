@@ -526,8 +526,8 @@ def cards(results: Path) -> str:
         "cards_apart": "Two cards, speech alone on one",
         "cards_2": "Two cards, a speech copy on each",
     }
-    longest = longest_silences(results, list(names))
-    levels = [float(row[0]) for row in longest]
+    quiet = silences(results, list(names))
+    levels = [float(row[0]) for row in quiet]
     copies = {}
     for name in names:
         with (results / name / "copies.csv").open(encoding="utf-8") as f:
@@ -537,12 +537,12 @@ def cards(results: Path) -> str:
     for level in levels:
         row = [f"{level:.0f}"]
         for copy in ("shared card", "own card"):
-            silences = [
+            found = [
                 float(r["silence_ms"])
                 for r in spoken
                 if float(r["calls"]) == level and r["copy"] == copy
             ]
-            row.append(f"{sum(s > AUDIBLE_MS for s in silences)}/{len(silences)}")
+            row.append(f"{sum(s > AUDIBLE_MS for s in found)}/{len(found)}")
         split.append(row)
     both = sum(r["copy"] == "both" for r in spoken)
 
@@ -582,22 +582,70 @@ def cards(results: Path) -> str:
             ),
             "**All three setups**",
             comparison(results, names),
-            "**Longest silence inside one reply**",
-            table(["Callers", *names.values()], longest),
+            "**Longest silence inside a reply: p50 / p95 / worst reply**",
+            table(["Callers", *names.values()], quiet),
             *repeated(results),
         ]
     )
 
 
-def longest_silences(results: Path, runs: Sequence[str]) -> list[list[str]]:
-    """Per number of callers, the longest silence inside a reply in each run."""
+def silences(results: Path, runs: Sequence[str]) -> list[list[str]]:
+    """Per number of callers, how long the longest silence inside a reply was in each run,
+    so that a reader can apply another limit than ours."""
     turns = [read_turns(results / name / "turns.csv") for name in runs]
+
+    def spread(run: list[dict[str, float]], level: float) -> str:
+        found = [t["silence_ms"] for t in run if t["calls"] == level]
+        middle, high = percentile(found, 50), percentile(found, 95)
+        return f"{middle:.0f} / {high:,.0f} / {max(found):,.0f} ms"
+
     return [
-        [
-            f"{level:.0f}",
-            *(ms(max(t["silence_ms"] for t in run if t["calls"] == level)) for run in turns),
-        ]
+        [f"{level:.0f}", *(spread(run, level) for run in turns)]
         for level in sorted({t["calls"] for t in turns[0]})
+    ]
+
+
+UNCAPPED = ("parallel_4", "parallel_8", "parallel_16", "cards_1", "mps_off")
+"""One card, no cap. The limit on sentences at once cannot matter with two or three callers,
+who never need more than two or three at a time."""
+
+
+def run_to_run(results: Path) -> list[str]:
+    """How far runs of the same setup differ, against the run with the cap."""
+    if not all((results / n / "summary.json").exists() for n in UNCAPPED):
+        return []
+
+    def levels(name: str) -> dict[int, dict[str, Any]]:
+        run = json.loads((results / name / "summary.json").read_text("utf-8"))
+        return {lv["calls"]: lv for lv in run["levels"]}
+
+    uncapped, capped = [levels(n) for n in UNCAPPED], levels("mps_llm_50")
+    rows = []
+    for calls in (2, 3):
+        gaps = sorted(run[calls]["replies_with_silence"] for run in uncapped)
+        waits = [run[calls]["first_audio_ms"]["p50"] for run in uncapped]
+        rows.append(
+            [
+                str(calls),
+                ", ".join(map(str, gaps)),
+                str(capped[calls]["replies_with_silence"]),
+                f"{min(waits):,.0f} to {max(waits):,.0f} ms",
+                ms(capped[calls]["first_audio_ms"]["p50"]),
+            ]
+        )
+    return [
+        f"**How much runs differ: {len(UNCAPPED)} runs on one card without a cap, "
+        "against the one with the LLM at 50%** (about 100 replies each)",
+        table(
+            [
+                "Callers",
+                "Replies with a gap, no cap",
+                "LLM at 50%",
+                "First audio p50, no cap",
+                "LLM at 50%",
+            ],
+            rows,
+        ),
     ]
 
 
@@ -605,11 +653,11 @@ def repeated(results: Path) -> list[str]:
     """The speech model alone on its card, measured again with one caller."""
     if not (results / "cards_apart_again/turns.csv").exists():
         return []
-    silences = [t["silence_ms"] for t in read_turns(results / "cards_apart_again/turns.csv")]
-    late = sum(s > AUDIBLE_MS for s in silences)
+    found = [t["silence_ms"] for t in read_turns(results / "cards_apart_again/turns.csv")]
+    late = sum(s > AUDIBLE_MS for s in found)
     return [
         "Setup C with one caller, measured again later on a newly rented machine of the same type: "
-        f"{late}/{len(silences)} replies with an audible gap, longest silence {ms(max(silences))}."
+        f"{late}/{len(found)} replies with an audible gap, longest silence {ms(max(found))}."
     ]
 
 
@@ -632,10 +680,11 @@ def one_card(results: Path) -> str:
             comparison(results, names),
             "**First audio, p95**",
             table(["Callers", *names.values()], slowest),
-            "**Longest silence inside one reply**",
-            table(["Callers", *names.values()], longest_silences(results, list(names))),
+            "**Longest silence inside a reply: p50 / p95 / worst reply**",
+            table(["Callers", *names.values()], silences(results, list(names))),
             "**LLM speed for one reply, p50 (tokens per second, waiting included)**",
             table(["Callers", *names.values()], llm_speeds(results, list(names))),
+            *run_to_run(results),
         ]
     )
 
