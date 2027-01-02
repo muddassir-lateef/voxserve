@@ -521,7 +521,7 @@ At 25% the price is real in both: 25 to 29 tokens per second, and replies start 
 
 **Open questions:** why uncapped runs with three callers range from 22 to 53 gaps in 102 replies, 2.4 times as many in the worst of eight runs as in the best; what limits five callers; whether the models compete for computing time or memory bandwidth; and whether the cap works as well on other types of card.
 
-**To use it,** start the MPS daemon and set the cap in the config. The app refuses to start if a cap is set and the daemon does not answer. The published image is older than this setting, so run it from a clone of this repository. No config sets it by default.
+**To use it,** start the MPS daemon and set the cap in the config. The app refuses to start if a cap is set and the daemon does not answer. The published image includes this setting. No config sets it by default.
 
 ```bash
 nvidia-cuda-mps-control -d
